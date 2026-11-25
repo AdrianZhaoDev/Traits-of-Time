@@ -14,6 +14,8 @@ interface Story {
   hasOption: boolean;
   hasCheck: boolean;
   hasOutcome: boolean;
+  hasItemOutcome: boolean;
+  hasFatalOutcome: boolean;
 }
 
 interface Candidate {
@@ -87,6 +89,8 @@ function chainCandidate(bundle: ContentBundle, log: Extract<LogEntry, { type: 'c
 }
 
 function storyPriority(story: Story): number {
+  if (story.hasFatalOutcome) return 8;
+  if (story.hasItemOutcome && (story.hasOption || story.hasCheck)) return 7;
   if (story.hasOption && story.hasCheck) return 6;
   if (story.hasOption && story.hasOutcome) return 5;
   if (story.hasCheck && story.hasOutcome) return 4;
@@ -107,7 +111,7 @@ function experienceText(bundle: ContentBundle, logs: readonly LogEntry[]): strin
     let story = instances.get(key);
     if (story && (story.sourceId !== log.source_id || story.year !== log.calendar_year || story.age !== log.age)) story = undefined;
     if (!story) {
-      story = { seq: log.seq, age: log.age, year: log.calendar_year, sourceId: log.source_id, parts: [], hasOption: false, hasCheck: false, hasOutcome: false };
+      story = { seq: log.seq, age: log.age, year: log.calendar_year, sourceId: log.source_id, parts: [], hasOption: false, hasCheck: false, hasOutcome: false, hasItemOutcome: false, hasFatalOutcome: false };
       instances.set(key, story);
       stories.push(story);
     }
@@ -139,6 +143,10 @@ function experienceText(bundle: ContentBundle, logs: readonly LogEntry[]): strin
       const text = sentence(log.message);
       if (active && followsEvent && active.sourceId === log.source_id) {
         if (text) {
+          for (const effect of log.data.effects) {
+            if (effect.type === 'flag_add' && effect.id.startsWith('F_MOD_')) active.hasItemOutcome = true;
+            if (effect.type === 'death') active.hasFatalOutcome = true;
+          }
           active.hasOutcome = true;
           active.parts.push(sentence(`结果：${log.message.trim()}`));
         }

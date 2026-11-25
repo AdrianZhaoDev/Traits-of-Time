@@ -7,6 +7,7 @@ import { GameAudio, type AudioChannel } from './audio';
 import { cardPresentation, checkDetails, formatWealth, matchesTimeline, optionDetails, stageMayKill, yearHeading } from './presenters';
 import { Ui, ink, fonts, type UiScene } from './ui';
 import { buildHome } from './home';
+import { buildStory } from './story-view';
 import { ACHIEVEMENT_CATALOG, DEATH_CATALOG, type CatalogEntry, type CatalogKind } from './game/presentation/CollectionCatalog';
 import { CollectionGoalStore } from './game/presentation/CollectionGoal';
 import { buildEndingRecap } from './game/presentation/EndingRecap';
@@ -56,7 +57,7 @@ export class GameViewBuilder {
       this.expandedYears.clear();
       this.seenYearCounts.clear();
     }
-    const content = snapshot.screen === 'home' ? buildHome(ui, snapshot, available, this.controller)
+    const content = snapshot.screen === 'home' ? buildHome(ui, snapshot, available, this.controller, this.platform.asset('art/items/flashlight.png'))
       : snapshot.screen === 'identity' ? this.identity(ui, snapshot, available)
         : this.game(ui, snapshot, available);
     return ui.finish(ui.view(content, {
@@ -71,6 +72,36 @@ export class GameViewBuilder {
     if (!name) return ui.finish('', height, true);
     if (name === 'relic') return this.relic(ui, snapshot, height, safeTop, safeBottom);
     const inner = this.modalContentWidth(ui);
+    if (name === 'story') {
+      const story = snapshot.story;
+      const header = this.modalHeader(ui, story?.title ?? '同案', inner, false, false);
+      const gap = ui.px(8);
+      const buttonHeight = ui.px(48);
+      const canEnter = story?.result && story.mode === 'case' && !snapshot.readOnlyReason
+        && (snapshot.saveStatus === 'ready' || snapshot.saveStatus === 'empty');
+      const canShare = story?.mode === 'case' && story.result && snapshot.canShareCase;
+      let footer = '';
+      let footerHeight = buttonHeight;
+      if (canEnter) {
+        footer += ui.button('storyFullLife', snapshot.saveStatus === 'ready' ? '继续人生' : '进入完整人生', inner,
+          () => this.controller.enterFullLife(), { primary: true, disabled: snapshot.busy });
+        footerHeight += ui.px(56) + gap;
+      }
+      const leaveLabel = story?.mode === 'replay' ? '返回人生报告' : '返回上一页';
+      if (canShare) {
+        const half = Math.floor((inner - gap) / 2);
+        footer += ui.row(ui.button('storyShare', '分享给朋友', half, () => this.controller.shareCase(),
+          { disabled: snapshot.busy }) + ui.view(ui.button('storyLeave', leaveLabel, inner - half - gap,
+          () => this.controller.leaveStory()), { marginLeft: gap }), inner, { marginTop: canEnter ? gap : 0 });
+      } else {
+        footer += ui.button('storyLeave', leaveLabel, inner, () => this.controller.leaveStory(),
+          { marginTop: canEnter ? gap : 0 });
+      }
+      const body = story ? buildStory(ui, story, inner, snapshot.busy,
+        this.platform.asset('art/items/flashlight.png'), this.controller) : '';
+      return this.modal(ui, story?.result ? 'storyResult' : 'story', header,
+        this.notice(ui, snapshot, inner) + body, footer, footerHeight, height, safeTop, safeBottom);
+    }
     const headings = {
       cards: '挑选开局家当', cardPool: '替换候选家当', decision: '重大抉择', stage: '当前检定', career: '人生管理',
       ending: '人生报告', stats: '人生统计', achievements: '人生图鉴', sound: '声音设置',
@@ -171,6 +202,10 @@ export class GameViewBuilder {
           body = ui.text(event.title ?? '当下抉择', inner, {
             fontSize: ui.px(20), lineHeight: ui.px(30), fontWeight: '800', marginBottom: gap,
           }) + ui.text(event.text, inner, { marginBottom: ui.px(20) });
+          const key = `${pending.event_instance_id}:options`;
+          const expanded = this.expandedChecks.has(key);
+          let hasChecks = false;
+          let calculation = '';
           for (const option of event.options) {
             const status = pending.options.find(entry => entry.id === option.id);
             if (!status || (!status.available && matchesTimeline(option.condition, view.timeline) === false)) continue;
@@ -191,19 +226,16 @@ export class GameViewBuilder {
               backgroundColor: snapshot.busy || !status.available ? ink.disabled : ink.surface,
             }, () => this.controller.choose(option.id), { disabled: snapshot.busy || !status.available });
             if (status.checks.length) {
-              const key = `${pending.event_instance_id}:option:${option.id}`;
-              const expanded = this.expandedChecks.has(key);
-              body += ui.button('check_' + option.id, `检定怎么算 · ${expanded ? '收起' : '展开'}`, inner,
-                () => { if (expanded) this.expandedChecks.delete(key); else this.expandedChecks.add(key); this.invalidate(); },
-                { pressed: expanded, height: buttonHeight });
-              if (expanded) {
-                const stage = event.stages?.find(item => item.id === option.outcome.next_stage_id);
-                body += ui.text(status.checks.flatMap(check => checkDetails(check, !!stage?.critical_success)).join('\n'), inner,
-                  { color: ink.muted, fontSize: ui.px(14), lineHeight: ui.px(22), marginTop: gap });
-              }
-              body += ui.gap(ui.px(12));
+              hasChecks = true;
+              if (expanded) calculation += ui.text(option.text, inner,
+                { fontWeight: '700', marginTop: gap })
+                + ui.text(status.checks.flatMap(check => checkDetails(check, false)).join('\n'), inner,
+                  { color: ink.muted, fontSize: ui.px(14), lineHeight: ui.px(22) });
             }
           }
+          if (hasChecks) body += ui.button('decisionCheckDetails', `检定怎么算 · ${expanded ? '收起' : '展开'}`, inner,
+            () => { if (expanded) this.expandedChecks.delete(key); else this.expandedChecks.add(key); this.invalidate(); },
+            { pressed: expanded, height: buttonHeight }) + calculation;
         }
       }
       footer = ui.button('decisionCareer', '管理事业', inner,
@@ -217,11 +249,11 @@ export class GameViewBuilder {
         body = ui.text(pending.text, inner, { marginBottom: ui.px(20) })
           + ui.text(EnumMapper.translateStat(check.attribute).name + '检定', inner, {
             fontSize: ui.px(18), lineHeight: ui.px(28), fontWeight: '700',
-          }) + ui.text(Math.round(check.success_probability * 100) + '%', inner, {
-            fontSize: ui.px(36), lineHeight: ui.px(48), fontWeight: '800', marginTop: gap,
-          }) + ui.text('真实成功率，结果由本次检定决定。', inner, {
-            color: ink.muted, fontSize: ui.px(14), lineHeight: ui.px(22), marginBottom: ui.px(16),
+          }) + ui.text(`成功率 ${Math.round(check.success_probability * 100)}%`, inner, {
+            fontSize: ui.px(24), lineHeight: ui.px(36), fontWeight: '800', marginBottom: gap,
           });
+        if (stage?.critical_success) body += ui.text(`特殊大成功率 ${Math.round(check.critical_probability * 100)}%`, inner,
+          { marginBottom: gap });
         if (event && stage && stageMayKill(event, stage)) body += ui.text('风险：本次检定的后续结果可能导致死亡。', inner,
           { color: ink.accent, fontSize: ui.px(14), lineHeight: ui.px(22), marginBottom: ui.px(16) });
         const key = `${pending.event_instance_id}:stage:${pending.stage_id}`;
@@ -229,7 +261,7 @@ export class GameViewBuilder {
         body += ui.button('stageCheckDetails', `检定怎么算 · ${expanded ? '收起' : '展开'}`, inner,
           () => { if (expanded) this.expandedChecks.delete(key); else this.expandedChecks.add(key); this.invalidate(); },
           { pressed: expanded, height: buttonHeight });
-        if (expanded) body += ui.text(checkDetails(check, !!stage?.critical_success).join('\n'), inner,
+        if (expanded) body += ui.text(checkDetails(check, false).join('\n'), inner,
           { color: ink.muted, fontSize: ui.px(14), lineHeight: ui.px(22), marginTop: gap });
       }
       footerHeight = primaryHeight;
@@ -265,6 +297,16 @@ export class GameViewBuilder {
           + ui.view(ui.button('homeEnding', '返回首页', inner - half - gap,
             () => this.controller.home(), { height: buttonHeight }), { marginLeft: gap }),
         inner, { marginTop: gap });
+      if (snapshot.rewardReplay === 'ready') {
+        footer = ui.button('watchEndingReplay', snapshot.replayUnlocked ? '再看另一条路' : '看视频，试试另一个选择', inner,
+          () => this.controller.watchEndingReplay(), { height: buttonHeight, disabled: snapshot.busy })
+          + ui.gap(gap) + footer;
+        footerHeight += buttonHeight + gap;
+      } else if (snapshot.rewardReplay === 'loading') {
+        footer = ui.text('正在请求视频…', inner, { color: ink.muted, lineHeight: ui.px(24) })
+          + ui.gap(gap) + footer;
+        footerHeight += ui.px(24) + gap;
+      }
     } else if (name === 'stats' || name === 'achievements') {
       const stats = snapshot.records;
       body = ui.text(`已完成 ${stats.completed} 段人生 · 当前收集 ${snapshot.collection.achievements.collected} 项成就 · ${snapshot.collection.deaths.collected} 种死因`, inner, {

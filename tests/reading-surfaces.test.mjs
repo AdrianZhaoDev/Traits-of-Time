@@ -24,6 +24,11 @@ async function fixture(bundleOverride) {
     advance: () => calls.push(['advance']),
     abandon: id => calls.push(['abandon', id]),
     resolveStage: () => calls.push(['stage']),
+    openCase: () => calls.push(['openCase']),
+    chooseStory: id => calls.push(['chooseStory', id]),
+    leaveStory: () => calls.push(['leaveStory']),
+    enterFullLife: () => calls.push(['enterFullLife']),
+    shareCase: () => calls.push(['shareCase']),
   };
   const context = { save() {}, restore() {}, measureText: text => ({ width: [...text].length * 24 }) };
   const platform = { storage: port, context, getViewport: () => ({ width: 360 }), asset: path => path };
@@ -125,14 +130,15 @@ test('choice safety is visible before selection while engine check math is expli
   assert.match(before, /后续可能开始「后续事业」.*以后需要继续照看/);
   assert.match(before, /后续阶段可能丧命/);
   assert.match(before, /成功率 65%/);
+  assert.match(before, /特殊大成功率 10%/);
   assert.doesNotMatch(before, /难度 14/);
-  action(scene, 'check_choose').invoke();
+  action(scene, 'decisionCheckDetails').invoke();
   assert.deepEqual(calls, []);
   scene = builder.overlay(decision, 1334, 0, 0);
   assert.match(sceneText(scene), /难度 14/);
-  assert.match(sceneText(scene), /特殊大成功率 10%/);
+  assert.equal(sceneText(scene).match(/特殊大成功率 10%/g)?.length, 1);
   assert.match(sceneText(scene), /自然 1 失败，自然 20 成功/);
-  assert.equal(action(scene, 'check_choose').pressed, true);
+  assert.equal(action(scene, 'decisionCheckDetails').pressed, true);
   action(scene, 'option_choose').invoke();
   assert.deepEqual(calls, [['choose', 'choose']]);
   const unavailable = { ...decision, view: { ...decision.view, pending: { ...pending,
@@ -223,6 +229,7 @@ test('read-only home preserves warnings without a start or overwrite action', as
   assert.ok(sceneText(scene).includes(snapshot.notice));
   assert.match(action(scene, 'startLife').label, /查看已完成人生/);
   assert.ok(!scene.actions.some(item => item.id === 'restartLife'));
+  assert.equal(action(scene, 'openCase').disabled, false);
   assert.ok(!sceneText(scene).includes('我要穿越'));
 });
 
@@ -253,4 +260,34 @@ test('ending opens with recorded opening, real experience and actual death', asy
   const emptyScene = builder.overlay(empty, 1334, 0, 0);
   assert.match(sceneText(emptyScene), /这段经历没有可展示的记录/);
   assert.match(sceneText(emptyScene), /开局身份没有可确认的记录/);
+  assert.ok(!emptyScene.actions.some(item => item.id === 'watchEndingReplay'));
+  for (const [replayUnlocked, label] of [[false, '看视频，试试另一个选择'], [true, '再看另一条路']]) {
+    const ready = builder.overlay({ ...ended, rewardReplay: 'ready', replayUnlocked }, 1334, 0, 0);
+    assert.equal(action(ready, 'watchEndingReplay').label, label);
+  }
+  const loading = builder.overlay({ ...ended, busy: true, rewardReplay: 'loading' }, 1334, 0, 0);
+  assert.match(sceneText(loading), /正在请求视频/);
+  assert.ok(!loading.actions.some(item => item.id === 'watchEndingReplay'));
+  assert.equal(action(loading, 'homeEnding').disabled, false);
+});
+
+test('case costs are visible and friends’ results stay hidden until the player chooses', async () => {
+  const { builder, game, calls } = await fixture();
+  const story = { mode: 'case', title: '手电首案', situation: '院里有两行鞋印。', fromFriend: true,
+    choices: [{ id: 'follow', label: '追过去', detail: '家资 -1，可能丧命。' }], result: null,
+    friend: { choiceId: 'wait', label: '等巡丁', text: '巡丁封住了巷口。' } };
+  const snapshot = { ...game, overlay: 'story', saveStatus: 'ready', story, canShareCase: true };
+  const before = builder.overlay(snapshot, 1040, 60, 45);
+  assert.match(sceneText(before), /家资 -1，可能丧命/);
+  assert.doesNotMatch(sceneText(before), /等巡丁|封住了巷口/);
+  assert.ok(!before.actions.some(item => item.id === 'storyShare'));
+  action(before, 'storyChoice_follow').invoke();
+  const after = builder.overlay({ ...snapshot, notice: '可以再分享一次。', story: { ...story,
+    result: { choiceId: 'follow', label: '追过去', text: '你找到了另一行鞋印。' } } }, 1040, 60, 45);
+  assert.match(sceneText(after), /你找到了另一行鞋印。[\s\S]+巡丁封住了巷口。/);
+  assert.match(sceneText(after), /可以再分享一次/);
+  assert.equal(action(after, 'storyFullLife').label, '继续人生');
+  action(after, 'storyShare').invoke();
+  action(after, 'storyLeave').invoke();
+  assert.deepEqual(calls, [['chooseStory', 'follow'], ['shareCase'], ['leaveStory']]);
 });

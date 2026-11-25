@@ -12,8 +12,10 @@ import { isInheritanceBonus } from './game/core/engine/Inheritance';
 import { collectionProgress, type CollectionProgress } from './game/presentation/CollectionProgress';
 import { ACHIEVEMENT_CATALOG, DEATH_CATALOG } from './game/presentation/CollectionCatalog';
 import { LogParser, type EngineRawLog, type FoldItemData } from './game/presentation/LogParser';
+import { StoryPlay, type StoryPanel } from './story-play';
+import type { StoryInvite, StoryPlatform } from './story-platform';
 
-export type OverlayName = 'cards' | 'cardPool' | 'decision' | 'stage' | 'career' | 'ending' | 'stats' | 'achievements' | 'sound' | 'relic' | 'restart' | 'saveFailure' | 'forfeitInheritance' | 'inheritance';
+export type OverlayName = 'cards' | 'cardPool' | 'decision' | 'stage' | 'career' | 'ending' | 'stats' | 'achievements' | 'sound' | 'relic' | 'restart' | 'saveFailure' | 'forfeitInheritance' | 'inheritance' | 'story';
 
 export interface AppSnapshot {
   screen: 'home' | 'identity' | 'game';
@@ -36,6 +38,10 @@ export interface AppSnapshot {
   activeInheritance: InheritanceBonus | null;
   collection: CollectionProgress;
   newCollection: { achievements: string[]; deaths: string[] } | null;
+  story: StoryPanel | null;
+  canShareCase: boolean;
+  replayUnlocked: boolean;
+  rewardReplay: 'hidden' | 'ready' | 'loading';
 }
 
 type Listener = (snapshot: AppSnapshot, logs: readonly LogEntry[]) => void;
@@ -86,11 +92,15 @@ export class GameController {
   private rawLogs: EngineRawLog[] = [];
   private logs: readonly LogEntry[] = [];
   private folds: FoldItemData[] = [];
+  private readonly stories: StoryPlay;
+  private queuedInvite: StoryInvite | null = null;
+  private previousNotice = '';
 
-  constructor(storage: RecordStorage, private readonly readOnlyReason: string | null = null) {
+  constructor(storage: RecordStorage, private readonly readOnlyReason: string | null = null, storyPlatform?: StoryPlatform) {
     const content = getNativeMingEndContent();
     this.bundle = content.bundle;
     this.fingerprint = content.fingerprint;
+    this.stories = new StoryPlay(content.bundle, content.fingerprint, storyPlatform, storage);
     const lifeStorage: RecordStorage = readOnlyReason ? {
       getItem: key => storage.getItem(key),
       setItem: () => { throw Object.assign(new Error('Read-only session'), { code: 'SAVE_FAILED' }); },
@@ -99,6 +109,12 @@ export class GameController {
     this.lifeStore = new CurrentLifeStore(lifeStorage);
     if (readOnlyReason) { this.readStored(); this.notice = readOnlyReason; }
     else try { this.prepareStored(); } catch (error) { this.handleStorageError(error); }
+    const existingLife = this.stored.status !== 'empty' || this.lifetimeRecords.snapshot().completed > 0;
+    this.stories.connect(!!readOnlyReason, existingLife, invite => {
+      this.queuedInvite = invite;
+      this.pauseAutomatic();
+      this.showQueuedCase();
+    }, () => this.emit());
   }
 
   get snapshot(): AppSnapshot {
@@ -125,6 +141,10 @@ export class GameController {
       activeInheritance: this.activeInheritance,
       collection: collectionProgress(this.bundle, records),
       newCollection: this.newCollection,
+      story: this.stories.panel,
+      canShareCase: this.stories.canShare,
+      replayUnlocked: this.stories.unlocked,
+      rewardReplay: this.stories.rewardState,
     };
   }
 
@@ -319,6 +339,7 @@ export class GameController {
       this.screen = 'identity';
       this.view = result.state;
       this.notice = STORAGE_NOTICE;
+      this.stories.trial?.start('life');
       const logs = this.appendLogs(result.logs);
       this.syncRequiredOverlay();
       this.emit(logs);
@@ -330,6 +351,7 @@ export class GameController {
     } finally {
       this.busy = false;
       this.emit();
+      this.showQueuedCase();
     }
   }
 
@@ -418,6 +440,7 @@ export class GameController {
     if (report) {
       this.ending = report;
       if (!this.readOnlyReason) this.recordEnding(report);
+      if (!this.readOnlyReason) this.stories.setEnding(stored.lifeId, stored.save);
       this.pushOverlay('ending');
     }
     this.emit();
@@ -519,6 +542,7 @@ export class GameController {
     }
     await this.run(async session => {
       const result = await session.command({ type: 'choose', optionId: id });
+      if (result.ok) this.stories.trial?.choice('life');
       if (this.accept(result)) await this.finishCurrentYear(session);
     }, true);
   }
@@ -559,9 +583,77 @@ export class GameController {
     this.emit();
   }
 
+  private showQueuedCase(): void {
+    const invite = this.queuedInvite;
+    if (!invite || this.busy || this.saveBlocked) return;
+    this.queuedInvite = null;
+    this.openCase(invite);
+  }
+
+  openCase(invite: StoryInvite | null = null): void {
+    if (this.busy || this.saveBlocked) return;
+    if (!this.stories.openCase(invite)) {
+      this.notify('这张案件卡与当前版本不匹配，可从首页进入手电案。');
+      return;
+    }
+    if (this.snapshot.overlay !== 'story') this.previousNotice = this.notice;
+    this.stories.cancelWatch();
+    this.notice = '';
+    this.pushOverlay('story');
+    this.emit();
+  }
+
+  chooseStory(id: string): void {
+    if (this.snapshot.overlay !== 'story' || !this.stories.choose(id)) return;
+    this.notice = '';
+    this.emit();
+  }
+
+  async shareCase(): Promise<void> {
+    if (this.snapshot.overlay !== 'story') return;
+    const message = await this.stories.share();
+    if (message && this.snapshot.overlay === 'story') this.notify(message);
+  }
+
+  leaveStory(): void {
+    if (this.snapshot.overlay !== 'story') return;
+    this.overlays.pop();
+    this.stories.leave();
+    this.notice = this.previousNotice;
+    this.emit();
+  }
+
+  async enterFullLife(): Promise<void> {
+    const overlay = this.snapshot.overlay;
+    if (overlay === 'story') this.leaveStory();
+    else if (overlay) return;
+    if (this.screen !== 'home') return;
+    if (this.stored.status === 'ready') this.continueLife();
+    else if (this.stored.status === 'empty') await this.start();
+    else this.retryStorage();
+  }
+
+  async watchEndingReplay(): Promise<void> {
+    if (this.snapshot.overlay !== 'ending' || this.busy || this.saveBlocked) return;
+    const isAtEnding = () => this.snapshot.overlay === 'ending';
+    const message = await this.stories.watchReplay(() => this.emit(), isAtEnding);
+    if (message === null || !isAtEnding()) return;
+    if (message) { this.notify(message); return; }
+    this.previousNotice = this.notice;
+    this.notice = '';
+    this.pushOverlay('story');
+    this.emit();
+  }
+
+  onForeground(): void { this.stories.trial?.visit(); }
+
+  dispose(): void { this.stories.dispose(); }
+
   close(): void {
     const overlay = this.snapshot.overlay;
     if (!overlay) return;
+    if (overlay === 'story') { this.leaveStory(); return; }
+    if (overlay === 'ending') this.stories.cancelWatch();
     if (overlay === 'saveFailure') return;
     if (isRequiredOverlay(overlay)) {
       this.notify(overlay === 'cards' ? '请先选定一件开局家当。'
@@ -611,6 +703,7 @@ export class GameController {
   }
 
   private resetLife(preserveLegacySelection = false): void {
+    this.stories.resetLife();
     this.session = null;
     this.screen = 'home';
     this.view = null;
@@ -638,6 +731,7 @@ export class GameController {
   }
 
   private pushOverlay(name: OverlayName): void {
+    if (name !== 'ending' && this.overlays[this.overlays.length - 1] === 'ending') this.stories.cancelWatch();
     const existing = this.overlays.indexOf(name);
     if (existing < 0) this.overlays.push(name);
     else this.overlays.splice(existing + 1);
@@ -715,10 +809,13 @@ export class GameController {
     }
     const logs = this.appendLogs(result.logs);
     if (result.state.status === 'ENDED' && !this.recorded && this.session) {
-      const report = this.session.exportSave().engine.payload.run.ending;
+      const save = this.stored.status === 'ready' ? this.stored.save : this.session.exportSave();
+      const report = save.engine.payload.run.ending;
       if (report) {
         this.ending = report;
         this.recordEnding(report);
+        this.stories.setEnding(this.lifeId, save);
+        this.stories.trial?.event('life_end');
         // Settings can be above the report, but an obsolete career manager cannot
         // hide the transition from a pending decision to the completed life.
         this.overlays = ['ending', ...this.overlays.filter(name => name !== 'ending' && name !== 'career')];
@@ -752,6 +849,7 @@ export class GameController {
       if (automatic) this.syncRequiredOverlay();
       this.busy = false;
       this.emit();
+      this.showQueuedCase();
     }
   }
 

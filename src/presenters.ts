@@ -13,12 +13,22 @@ const CHECK_TAG_NAMES: Record<string, string> = {
   practical_learning: '经世', crafting: '工艺', marching: '行军', street_trade: '市井',
 };
 
+// Each example is a possible production encounter, not an effect granted by selecting the card.
+const ENCOUNTER_EXAMPLES: Record<string, string> = {
+  CARD_MODERN_CORN: '你可能得跟排队等粮的乡邻解释，耐旱的玉米也得浇水。',
+  CARD_MODERN_ANTIBIOTIC: '邻居可能端着碗来求药，郎中手里却只剩几片。',
+  CARD_MODERN_FLASHLIGHT: '夜里帮米铺查案，你也可能把鸡爪印认成鞋印。',
+  CARD_MODERN_CALCULATOR: '屏幕可能突然没了字，围观的人还以为是坏兆头。',
+  CARD_MODERN_GLUE: '胶水要是粘住知县的靴底，他退堂时可就迈不开脚了。',
+  CARD_MODERN_LIGHTER: '借宿破庙时，醒脑油的味道可能没赶走蚊子，倒引来了邻座。',
+};
+
 /** Keep the description intact; suppress a bonus only for the same tag and amount. */
 export function cardPresentation(card: Card): { direction: string; effect: string } {
   const bonus = card.check_bonus;
   const tag = bonus && CHECK_TAG_NAMES[bonus.tag];
   if (!bonus) return { direction: '', effect: '' };
-  const direction = tag ? `可能遇到与${tag}有关的经历。` : '';
+  const direction = ENCOUNTER_EXAMPLES[card.id] ?? (tag ? `可能遇到与${tag}有关的经历。` : '');
   const signed = `${bonus.amount >= 0 ? '+' : ''}${bonus.amount}`;
   const amount = signed.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const exact = tag && new RegExp(`(?:^|[。；\\n])\\s*${tag}检定\\s*${amount}\\s*(?:[。；\\n]|$|，不保证(?:治愈|考中))`).test(card.description);
@@ -123,7 +133,8 @@ export function optionDetails(
   for (const effect of option.outcome.effects) {
     if (effect.type === 'attribute_add' && effect.amount !== 0) {
       const amount = effect.attribute === 'wealth' ? formatWealth(effect.amount) : String(effect.amount);
-      lines.push(`立即变化：${EnumMapper.translateStat(effect.attribute).name} ${effect.amount > 0 ? '+' : ''}${amount}（受属性上下限限制）`);
+      const stat = EnumMapper.translateStat(effect.attribute).name;
+      lines.push(effect.amount < 0 ? `立即代价：${stat} ${amount}（受属性上下限限制）` : `${stat} +${amount}（到上限为止）`);
     }
     if (effect.type === 'chain_start') {
       const career = bundle.chains.find(chain => chain.id === effect.id);
@@ -137,15 +148,17 @@ export function optionDetails(
   }
 
   const immediateDeath = option.outcome.effects.some(effect => effect.type === 'death');
+  const lethal = immediateDeath || outcomeMayKill(option.outcome, event, new Set<string>());
   if (immediateDeath) lines.push('后果：此选择会导致死亡。');
-  else if (outcomeMayKill(option.outcome, event, new Set<string>())) lines.push('风险：后续阶段可能丧命。');
+  else if (lethal) lines.push('后续阶段可能丧命。');
 
   for (const check of status.checks) {
     const stage = event.stages?.find(item => item.id === option.outcome.next_stage_id);
-    lines.push(`后续检定：${EnumMapper.translateStat(check.attribute).name}，成功率 ${Math.round(check.success_probability * 100)}%`);
+    const critical = stage?.critical_success ? ` · 特殊大成功率 ${Math.round(check.critical_probability * 100)}%` : '';
+    lines.push(`${EnumMapper.translateStat(check.attribute).name}检定：成功率 ${Math.round(check.success_probability * 100)}%${includeCalculation ? '' : critical}`);
     if (includeCalculation) lines.push(...checkDetails(check, !!stage?.critical_success));
   }
-  lines.push(`风险等级：${RISK_NAMES[status.risk]}`);
+  if (!lethal && (status.risk !== 'safe' || !lines.length)) lines.push(`风险等级：${RISK_NAMES[status.risk]}`);
   return lines;
 }
 

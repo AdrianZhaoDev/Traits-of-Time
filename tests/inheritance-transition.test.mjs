@@ -284,7 +284,7 @@ test('home reports an empty current catalog without a percentage or zero denomin
   const empty = { collected: 0, total: 0, percent: 0 };
   const snapshot = { ...c.snapshot, collection: { achievements: empty, deaths: empty, total: empty } };
   const ui = new Ui(360);
-  buildHome(ui, snapshot, 1334, c);
+  buildHome(ui, snapshot, 1334, c, 'art/items/flashlight.png');
   const progress = ui.texts.find(text => text.includes('图鉴收集'));
   assert.ok(progress.includes('暂无可收集条目'));
   assert.ok(!progress.includes('0/0'));

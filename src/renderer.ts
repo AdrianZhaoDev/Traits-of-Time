@@ -14,6 +14,7 @@ const screenLabels: Record<AppSnapshot['screen'] | NonNullable<AppSnapshot['over
   stats: '人生统计', achievements: '人生图鉴', sound: '声音设置', relic: '物品详情',
   cardPool: '替换候选家当', restart: '确认重新开始', saveFailure: '存档未确认',
   inheritance: '选择下局传承', forfeitInheritance: '确认放弃传承',
+  story: '案件',
 };
 
 type TouchName = 'touchstart' | 'touchmove' | 'touchend' | 'touchcancel';
@@ -71,6 +72,8 @@ export class GameRenderer {
   private pointerId: number | null = null;
   private latestRequested = false;
   private previousLayer = '';
+  private outcomeSince = 0;
+  private outcomeAnchor: LayoutElement | null = null;
   private focusId: string | null = null;
   private readonly reducedMotion = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
   private semantic: HTMLElement | null = null;
@@ -117,6 +120,7 @@ export class GameRenderer {
         this.baseLayout.ticker.stop();
         this.overlayLayout.ticker.stop();
       } else {
+        this.controller.onForeground();
         this.baseLayout.ticker.start();
         if (this.state.overlay) this.overlayLayout.ticker.start();
       }
@@ -130,6 +134,10 @@ export class GameRenderer {
       const previous = this.state;
       this.clearFeedback();
       this.state = snapshot;
+      if (snapshot.story?.result && snapshot.story.result !== previous.story?.result) {
+        this.outcomeSince = Date.now();
+        this.audio.playCue('reveal');
+      }
       if (this.live && snapshot.notice !== previous.notice) this.live.textContent = snapshot.notice;
       this.pendingRender = true;
       if (snapshot.overlay && snapshot.overlay !== previous.overlay) this.cancelGesture();
@@ -220,8 +228,11 @@ export class GameRenderer {
         if (this.state.overlay) {
           this.overlayScene = this.view.overlay(this.state, this.height, this.safeTop, this.safeBottom);
           this.renderScene(this.overlayLayout, this.overlayContext, this.overlayScene, false);
+          this.outcomeAnchor = this.state.overlay === 'story' && this.state.story?.result
+            ? this.overlayLayout.getElementById('storyOutcome') : null;
         } else {
           this.overlayScene = null;
+          this.outcomeAnchor = null;
           this.overlayLayout.clear();
           this.overlayLayout.ticker.stop();
           this.overlayContext.clearRect(0, 0, 750, this.height);
@@ -245,6 +256,12 @@ export class GameRenderer {
       }
       this.effects.draw(context, 750, this.height - this.safeBottom, now, this.state.screen === 'game');
       if (this.state.overlay) context.drawImage(this.overlayCanvas, 0, 0, 750, this.height);
+      if (this.outcomeAnchor && !this.reducedMotion?.matches && now - this.outcomeSince < 180) {
+        const box = this.outcomeAnchor.getBoundingClientRect();
+        const t = Math.max(0, (now - this.outcomeSince) / 180);
+        context.fillStyle = ink.accent;
+        context.fillRect(box.left - 6 * this.cssScale, box.top, 2 * this.cssScale, Math.min(box.height, 23 * this.cssScale) * (1 - (1 - t) ** 3));
+      }
       this.drawFocus(context);
     }
     this.frameId = requestAnimationFrame(this.frame);
@@ -584,6 +601,7 @@ export class GameRenderer {
     cancelAnimationFrame(this.frameId);
     this.cancelGesture();
     this.controller.pauseAutomatic();
+    this.controller.dispose();
     for (const cleanup of this.cleanups) cleanup();
     this.audio.dispose(); this.effects.dispose(); this.homeBackdrop.dispose();
     this.baseLayout.clearAll(); this.overlayLayout.clearAll();

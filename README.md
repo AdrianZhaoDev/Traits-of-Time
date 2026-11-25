@@ -35,10 +35,36 @@ Web 入口为 `index.html` / `src/main.ts`。将 `dist-web/` 作为静态站点�
 
 1. 运行 `npm run build:wechat`。
 2. 在微信开发者工具选择 **小游戏**，导入当前仓库的 **`dist-wechat/`**，不是仓库根目录或 `dist-web/`。
-3. 生成的 `project.config.json` 默认使用 `touristappid` 供本地导入；体验、上传及发布前，必须替换为自己的真实小游戏 AppID。每次重新构建都会重新生成该配置，请在新产物中再次设置真实 AppID。
-4. 使用支持 `wx.loadSubpackage` 的基础库。工程配置为 3.4.9；正式上线应在目标基础库与真实设备上验证。
+3. 默认使用 `touristappid` 做本地预览。上传体验版时，从微信后台取得小游戏 AppID，在构建环境提供 `WECHAT_APPID` 后重新构建。要测试激励视频，同时提供该小游戏已获批的 `WECHAT_REWARDED_AD_UNIT_ID`。构建时会校验两者的格式。
+4. 普通构建的开发者工具基础库为 3.4.9，配置广告位后为 3.7.7。设备需支持 `wx.loadSubpackage`。广告实验另要求支持关闭分享兜底的基础库和已预加载的视频。
 
-产物包含真实 `game.js`、`game.json`、`project.config.json` 和 CommonJS 游戏程序，不包含 WebView。`src/wechat.ts` 只导出 `startWechat()`；主包先安装微信环境缺失时所需的**纯数据 `structuredClone` shim**，再加载分包，最后调用该入口，因此共享引擎不会先于 shim 执行。Web 不安装或覆盖 `structuredClone`。
+产物包含 `game.js`、`game.json`、`project.config.json` 和 CommonJS 游戏程序。主包安装微信环境缺少的纯数据 `structuredClone`，在四个分包加载前记录启动时刻，加载完毕后将时间传给 `startWechat(launchedAt)`。Web 使用当前导航的开始时间。
+
+### 手电同案与微信小流量试验
+
+新玩家可从首页直接查案或开始完整人生，有本机进度时优先显示「继续人生」。首案复用种子 2 到达的真实抉择。1641 年，25 岁的玩家可以把记录交给巡丁，也可以独自追贼。发送者可自愿分享带有真实选择和结果的 750×600 卡片。好友点开先选，再对照双方后果。短案在自己的引擎里推演，回到长局时继续原进度。Web 有系统分享时调用系统面板，支持剪贴板的浏览器也可复制链接。
+
+广告试验按本机随机分配无广告组和视频组，各占约一半。仅当完整人生已经结算、有一条当时可选且没走过的路线、视频已经就绪时，视频组才会看到「看视频，试试另一个选择」。完整观看解锁本局的分歧回放，提前关闭或播放失败可直接返回。已解锁的回放可以重看，免费重开和换家当照常可用。
+
+用 `trial=a`、`trial=b` 两个启动参数分别招募首批玩家。转发链接继承招募组、代数和上代首次选择日期。首次进入时已有长局或完成记录的设备标为 `audience=existing`。试验记录保存在 `time-travel.case-trial.v1`，分歧回放资格在 `time-travel.ending-replay.v1`。统计以本机首次进入为起点，按北京时间自然日划分。清除数据或换设备会产生新的本机记录。
+
+在微信小游戏数据后台配置下列 `wx.reportEvent` 自定义事件和参数，再用体验版核对上报。公共参数为 `first_day`、`audience`、`source`、`cohort`、`gen`、`arm`。Web 可验证玩法和链接，灰度数据由微信端上报。
+
+| 要判断什么 | 后台口径 |
+| --- | --- |
+| 首选用时 | `trial_entry` 为首次进入，`trial_activate` 为首次完成剧情选择。筛 `audience=new`，以 `elapsed_s ≤ 30` 的激活数除以全部新进入数。选家当单独属于开局流程。主包启动以前就流失的玩家需用微信启动数据补看。 |
+| 当天复玩、次日回访 | `trial_second` 记录首次主动开始第二次体验。自动打开好友邀请后，实际选择才计复玩。`trial_visit` 的 `day_offset=1` 为次日回访，两项均以对应首日的全部新进入数为分母。 |
+| 七日传播系数 K₇ | 分招募组和代数统计。分母为本代在观察日首次激活的**全部**新玩家，含未分享者。分子为下一代 `source=friend` 且 `within_7d=1` 的新激活，按 `parent_day` 配回分母的 `activation_day`。等足七个自然日。`activation_day - parent_day < 2` 可看两日内完成选择的比例。 |
+| 广告与收入 | `life_end`、`replay_ad_tap`、`replay_ad_close.status` 可看结算、请求、关闭或完整观看。按 `arm` 比较次日回访与再开率。计费展示和收入取流量主后台结算。 |
+| 操作排查 | `story_start.mode`、`story_result.mode/choice`、`story_share_tap`、`story_share_ui.status` 用于检查流程。`opened` 和 `copied` 分别表示调用系统分享和复制链接成功，好友转化由接收端首次选择计数。 |
+
+首次盲测建议找 15–20 位新玩家，再从两个独立来源各招募约 300 人。试验门槛为 30 秒首选率 ≥70%、当天再开率 ≥25%、次日回访 ≥20%。连续两代 K₇ > 1 且多数新好友在两天内激活，再扩大自然传播投入。两轮调整后 K₇ 仍 <0.1 就停止裂变投入。这些是投资门槛，需用真实玩家数据判断。
+
+本轮在 390×844 的 Chromium 用分享按钮复制实际邀请，再在 360×640 的 WebKit 打开。同案首屏能同时读到两项行动、体魄检定成功率 40% 和可能丧命的后果。另一次测试先选中玉米良种，进入好友案、作答并返回后，两个人生槽逐字节一致，家当仍处于已选状态。聊天卡取最后一条真实后果，完整经过保留在游戏里。[本地 Canvas 输出的分享原图](local/surface-acceptance/flashlight-chat-card.png)
+
+生产内容校验为 0 个问题，完整测试通过 357 项，最后的卡片与回流调整另通过 9 项定向回归。Web 构建、微信构建、类型检查通过。本次微信游客包共 4,076,745 字节。实际聊天缩略图、微信真机冷启动和广告结算仍待体验版验证。
+
+发布前用正式账号确认主体类目、备案、适龄与隐私说明、品牌图像的发布规格和权属。在 iPhone 和安卓上各走一遍聊天卡片冷启动、带存档回流、视频完播和中途关闭。可先导入无广告体验版试玩，再用获批广告位核对后台数据。[小游戏类目](https://developers.weixin.qq.com/minigame/introduction/guide/type.html) · [微信转发](https://developers.weixin.qq.com/minigame/dev/guide/open-ability/share/share.html) · [激励视频](https://developers.weixin.qq.com/minigame/dev/guide/open-ability/ad/rewarded-video-ad.html)
 
 ### 包大小与资源分包
 
@@ -223,7 +249,7 @@ A 以暖纸、墨字、番茄红标题 / 品牌与明黄主行动组成明亮市
 
 - `npm run typecheck`、`npm run build`、`npm run build:wechat` 通过；两份构建产物的四份许可与 `licenses/` 源文件逐字节一致，已移除的五个媒体文件不再进入产物。微信构建总计 3,612,067 字节；Web 构建仍有大于 500 kB 的代码块提示。
 - 在本地 WebKit 中检查了实际游戏首页、开局、家当选择和人生抉择；风格预览及迁移后的阅读预览分别检查了 HTTP 与 `file://` 图片加载。未进行微信开发者工具、真机或音频试听验收。
-- 当前 `package.json` 未定义项目规范中提到的 `validate:content` 和 `test` 脚本，这两项命令无法运行；本次未修改生产内容 JSON。
+- 该次资源整理发生在增加 `validate:content` 和 `test` 脚本以前。当时未运行这两项检查。
 
 ## 许可与验证说明
 

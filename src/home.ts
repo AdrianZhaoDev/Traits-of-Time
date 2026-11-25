@@ -8,7 +8,7 @@ import { Ui, fonts, ink } from './ui';
 const [titleStart, titleMiddle, titleFinale] = HOME_TITLE.split('\n') as [string, string, string];
 
 /** Keep every real entry and warning in the same scrollable, safe-area-aware layout. */
-export function buildHome(ui: Ui, snapshot: AppSnapshot, height: number, controller: GameController): string {
+export function buildHome(ui: Ui, snapshot: AppSnapshot, height: number, controller: GameController, flashlight: string): string {
   const gutter = ui.px(ui.viewportWidth <= 340 ? 20 : 24);
   const width = 750 - gutter * 2;
   const compact = height * ui.viewportWidth / 750 < 700;
@@ -36,6 +36,7 @@ export function buildHome(ui: Ui, snapshot: AppSnapshot, height: number, control
   const warningLine = ui.px(22);
   const bottomPadding = ui.px(compact ? 16 : 20);
   const extraAction = !snapshot.readOnlyReason && (snapshot.saveStatus === 'ready' || snapshot.saveStatus === 'damaged' || snapshot.saveStatus === 'incompatible');
+  const firstCase = !snapshot.readOnlyReason && snapshot.saveStatus === 'empty';
   const achievementText = snapshot.collection.achievements.total
     ? `成就 ${snapshot.collection.achievements.collected}/${snapshot.collection.achievements.total}` : '成就暂无可收集条目';
   const deathText = snapshot.collection.deaths.total
@@ -49,9 +50,11 @@ export function buildHome(ui: Ui, snapshot: AppSnapshot, height: number, control
   const fixedHeight = topPadding + headerHeight + heroGap + startLine + middleLine + finaleLine
     + titleGap * 2 + illustrationGap + promiseGap + promiseLine * 2 + actionsGap + primaryHeight
     + (extraAction ? utilitiesGap + utilityHeight : 0) + hintGap + hintLine + utilitiesGap + utilityHeight + warningGap + warningLine * 2 + bottomPadding + rewardHeight + progressHeight;
+  const secondaryHeight = firstCase || snapshot.saveStatus === 'ready' || snapshot.readOnlyReason
+    ? utilitiesGap + utilityHeight : 0;
   // Short screens spend less on the illustration and whitespace, never on readable type or targets.
-  const illustrationHeight = Math.max(ui.px(64), Math.min(ui.px(hasNotice ? 64 : compact ? 102 : 188), height - fixedHeight));
-  const spareHeight = hasNotice ? 0 : Math.max(0, height - fixedHeight - illustrationHeight);
+  const illustrationHeight = Math.max(ui.px(64), Math.min(ui.px(hasNotice ? 64 : compact ? 102 : 188), height - fixedHeight - secondaryHeight));
+  const spareHeight = hasNotice ? 0 : Math.max(0, height - fixedHeight - secondaryHeight - illustrationHeight);
   const heroTopExtra = Math.floor(spareHeight / 2);
   const heroBottomExtra = spareHeight - heroTopExtra;
   const headerLeft = Math.floor(width / 2);
@@ -75,9 +78,11 @@ export function buildHome(ui: Ui, snapshot: AppSnapshot, height: number, control
   const illustration = ui.view('', {
     width, height: illustrationHeight, marginTop: illustrationGap, backgroundColor: ink.clear,
   }, 'homeIllustration');
-  const promise = ui.text('带上一件现代物品，\n去明朝过一生。', width, {
-    fontSize: ui.px(16), lineHeight: promiseLine, height: promiseLine * 2, marginTop: promiseGap,
-  });
+  const introSize = ui.px(46), introGap = ui.px(10);
+  const introStyle = { fontSize: ui.px(16), lineHeight: promiseLine, height: promiseLine * 2 };
+  const promise = firstCase ? ui.row(ui.image(flashlight, introSize, introSize, { marginRight: introGap })
+    + ui.text('手电照出了线索。\n追抢灯的人，还是交给巡丁？', width - introSize - introGap, introStyle), width, { marginTop: promiseGap })
+    : ui.text('带上一件现代物品，\n去明朝过一生。', width, { ...introStyle, marginTop: promiseGap });
   const notice = (hasNotice ? ui.text(snapshot.notice, width, {
     fontSize: ui.px(14), lineHeight: ui.px(22), color: ink.accent, marginTop: ui.px(12),
   }) : '') + (snapshot.readOnlyReason && snapshot.notice !== snapshot.readOnlyReason ? ui.text(snapshot.readOnlyReason, width, {
@@ -86,14 +91,24 @@ export function buildHome(ui: Ui, snapshot: AppSnapshot, height: number, control
   const entryGap = ui.px(8);
   const entryWidth = Math.floor((width - entryGap * 2) / 3);
   const primaryLabel = snapshot.readOnlyReason ? (snapshot.saveStatus === 'ready' ? '查看已完成人生' : '重新读取记录')
-    : snapshot.saveStatus === 'ready' ? '继续人生' : snapshot.saveStatus === 'empty' ? '我要穿越' : '重新读取存档';
-  const actions = ui.button('startLife', snapshot.busy ? '正在揭晓身份…' : primaryLabel, width,
-    () => snapshot.saveStatus === 'ready' ? controller.continueLife() : snapshot.readOnlyReason ? controller.retryStorage() : snapshot.saveStatus === 'empty' ? controller.start() : controller.retryStorage(), {
+    : snapshot.saveStatus === 'ready' ? '继续人生' : '重新读取存档';
+  const actions = (firstCase
+    ? ui.button('openCase', '用手电查第一案', width, () => controller.openCase(), {
       primary: true, disabled: snapshot.busy, height: primaryHeight, fontSize: ui.px(21),
-    }) + (rewardText ? ui.text(rewardText, width, { fontSize: ui.px(14), lineHeight: ui.px(22), marginTop: ui.px(8) }) : '')
+    }) + ui.button('startLife', '进入完整人生', width, () => controller.enterFullLife(), {
+      height: utilityHeight, marginTop: utilitiesGap, disabled: snapshot.busy,
+    })
+    : ui.button('startLife', snapshot.busy ? '正在读取…' : primaryLabel, width,
+      () => snapshot.saveStatus === 'ready' ? controller.continueLife() : controller.retryStorage(), {
+        primary: true, disabled: snapshot.busy, height: primaryHeight, fontSize: ui.px(21),
+      }) + (snapshot.saveStatus === 'ready' || snapshot.readOnlyReason
+      ? ui.button('openCase', '用手电查第一案', width, () => controller.openCase(), {
+        height: utilityHeight, marginTop: utilitiesGap, disabled: snapshot.busy,
+      }) : ''))
+    + (rewardText ? ui.text(rewardText, width, { fontSize: ui.px(14), lineHeight: ui.px(22), marginTop: ui.px(8) }) : '')
     + (extraAction ? ui.button('restartLife', '重新开始', width, () => controller.start(), {
       height: utilityHeight, marginTop: utilitiesGap, disabled: snapshot.busy,
-    }) : '') + ui.text(snapshot.readOnlyReason ? '本页面仅可查看已完成人生。' : snapshot.saveStatus === 'empty' ? '出发前，先看看你的身份。' : '继续前会先核对本机存档。', width, {
+    }) : '') + ui.text(snapshot.readOnlyReason ? '同案可以试玩，人生记录只读。' : firstCase ? '查案不会改动人生存档。' : '继续前会先核对本机存档。', width, {
       fontSize: ui.px(13), lineHeight: hintLine, height: hintLine, color: ink.muted,
       textAlign: 'center', marginTop: hintGap,
     }) + ui.row(

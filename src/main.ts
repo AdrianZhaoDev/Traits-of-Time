@@ -1,6 +1,7 @@
 import { GameController } from './controller';
 import { acquireWebSessionLock, createPlatform } from './platform';
 import { GameRenderer } from './renderer';
+import { createStoryPlatform } from './story-platform';
 
 async function startWeb(): Promise<void> {
   let release: (() => void) | null = null;
@@ -10,7 +11,7 @@ async function startWeb(): Promise<void> {
     const platform = createPlatform(canvas);
     const ownership = await acquireWebSessionLock(navigator.locks);
     release = ownership.release;
-    const controller = new GameController(platform.storage, ownership.reason);
+    const controller = new GameController(platform.storage, ownership.reason, createStoryPlatform(platform, Math.floor(performance.timeOrigin)));
     const renderer = new GameRenderer(platform, controller);
     if (import.meta.env.DEV) {
       Object.assign(window, { layoutGame: { controller, renderer } });

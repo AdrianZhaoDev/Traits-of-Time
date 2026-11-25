@@ -6,6 +6,14 @@ import { projectRoot, publicRoot } from "./asset-manifest.mjs";
 const outputRoot = resolve(projectRoot, "dist-wechat");
 const packageLimit = 4 * 1024 * 1024;
 const totalLimit = 30 * 1024 * 1024;
+const appId = process.env.WECHAT_APPID?.trim() || "touristappid";
+const adUnitId = process.env.WECHAT_REWARDED_AD_UNIT_ID?.trim() || "";
+if (appId !== "touristappid" && !/^wx[\da-f]{16}$/.test(appId)) {
+  throw new Error("WECHAT_APPID 必须是微信后台的小游戏 AppID。");
+}
+if (adUnitId && (appId === "touristappid" || !/^adunit-[\da-f]{16}$/.test(adUnitId))) {
+  throw new Error("激励视频需要正式 WECHAT_APPID 和微信后台的 WECHAT_REWARDED_AD_UNIT_ID。");
+}
 const subpackages = [
   { name: "runtime", root: "runtime/" },
   { name: "art", root: "media/art/" },
@@ -38,7 +46,11 @@ try {
     minify: true,
     sourcemap: false,
     legalComments: "eof",
-    define: { "import.meta.env.BASE_URL": '"./"', "process.env.NODE_ENV": '"production"' },
+    define: {
+      "import.meta.env.BASE_URL": '"./"',
+      "process.env.NODE_ENV": '"production"',
+      __WECHAT_REWARDED_AD_UNIT_ID__: JSON.stringify(adUnitId),
+    },
     logLevel: "info",
   });
   for (const group of ["art", "audio", "fx"]) {
@@ -54,6 +66,7 @@ try {
   }
   const prelude = await readFile(resolve(projectRoot, "tools/wechat-prelude.cjs"), "utf8");
   const bootstrap = `${prelude}\n
+const launchedAt = Date.now();
 const packageNames = ${JSON.stringify(subpackages.map((entry) => entry.name))};
 function reportStartupError(error) {
   wx.hideLoading();
@@ -71,7 +84,7 @@ if (typeof wx.loadSubpackage !== "function") {
     });
   })).then(function() {
     wx.hideLoading();
-    return require("./runtime/application.js").startWechat();
+    return require("./runtime/application.js").startWechat(launchedAt);
   }).catch(reportStartupError);
 }
 `;
@@ -80,10 +93,10 @@ if (typeof wx.loadSubpackage !== "function") {
   await writeFile(resolve(outputRoot, "project.config.json"), `${JSON.stringify({
     description: "穿越了这次我带大喇叭逆袭 Layout 原生 Canvas 小游戏",
     projectname: "穿越了这次我带大喇叭逆袭",
-    appid: "touristappid",
+    appid: appId,
     compileType: "game",
     miniprogramRoot: "./",
-    libVersion: "3.4.9",
+    libVersion: adUnitId ? "3.7.7" : "3.4.9",
     setting: { urlCheck: false, es6: false, enhance: false, minified: false, postcss: false },
   }, null, 2)}\n`);
 
@@ -101,7 +114,8 @@ if (typeof wx.loadSubpackage !== "function") {
     if (bytes > packageLimit) throw new Error(`${name} 包超过 4MiB：${bytes} 字节，拒绝输出超限小游戏。`);
   }
   if (total > totalLimit) throw new Error(`小游戏总包超过 30MiB：${total} 字节。`);
-  console.info(`微信小游戏已生成：dist-wechat（总计 ${total} 字节）。导入该目录；发布前替换 touristappid。`);
+  const mode = appId === "touristappid" ? "游客本地导入" : "正式账号配置";
+  console.info(`微信小游戏已生成：dist-wechat（总计 ${total} 字节，${mode}）。`);
 } catch (error) {
   await rm(outputRoot, { recursive: true, force: true });
   throw error;

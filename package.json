@@ -8,7 +8,9 @@
   },
   "scripts": {
     "validate:content": "node --import ./tools/register-typescript.mjs tools/validate-content.mjs",
+    "validate:reigns": "node --import ./tools/register-typescript.mjs tools/validate-reigns.mjs",
     "simulate": "node --import ./tools/register-typescript.mjs tools/simulate.ts",
+    "simulate:reigns": "node --import ./tools/register-typescript.mjs tools/simulate-reigns.ts",
     "test": "node --import ./tools/register-typescript.mjs --test tests/*.test.mjs",
     "prepare:assets": "node tools/prepare-assets.mjs",
     "dev": "npm run prepare:assets && vite --host 0.0.0.0",

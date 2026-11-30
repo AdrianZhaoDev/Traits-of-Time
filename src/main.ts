@@ -1,7 +1,8 @@
-import { GameController } from './controller';
 import { acquireWebSessionLock, createPlatform } from './platform';
-import { GameRenderer } from './renderer';
-import { createStoryPlatform } from './story-platform';
+import { SwipeController } from './reigns/controller';
+import { getReignsMingContent } from './reigns/loader';
+import { SwipeRenderer } from './reigns/renderer';
+import { SwipeStore } from './reigns/store';
 
 async function startWeb(): Promise<void> {
   let release: (() => void) | null = null;
@@ -11,8 +12,11 @@ async function startWeb(): Promise<void> {
     const platform = createPlatform(canvas);
     const ownership = await acquireWebSessionLock(navigator.locks);
     release = ownership.release;
-    const controller = new GameController(platform.storage, ownership.reason, createStoryPlatform(platform, Math.floor(performance.timeOrigin)));
-    const renderer = new GameRenderer(platform, controller);
+    const { bundle } = getReignsMingContent();
+    const defaultUnlocked = bundle.relics.filter((relic) => relic.unlockCost === 0).map((relic) => relic.id);
+    const store = new SwipeStore(platform.storage, bundle.manifest.content_version, defaultUnlocked, Boolean(ownership.reason));
+    const controller = new SwipeController(bundle, store, ownership.reason);
+    const renderer = new SwipeRenderer(platform, controller);
     if (import.meta.env.DEV) {
       Object.assign(window, { layoutGame: { controller, renderer } });
     }

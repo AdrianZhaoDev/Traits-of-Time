@@ -16,6 +16,7 @@ interface EffectLayer {
   image: HTMLImageElement | null;
   loaded: boolean;
   elapsed: number;
+  anchor: { x: number; y: number } | null;
   cancelLoad: (() => void) | null;
 }
 const EFFECT_IDS: Readonly<Record<LayerName, string>> = {
@@ -40,7 +41,7 @@ export class PixelEffects {
     for (const name of LAYERS) {
       const asset = atlasData.assets.find((entry) => entry.id === EFFECT_IDS[name]);
       if (!asset) throw new Error(`缺少原始像素特效配置：${EFFECT_IDS[name]}`);
-      this.layers.push({ name, asset, image: null, loaded: false, elapsed: name === "candle" ? 0 : -1, cancelLoad: null });
+      this.layers.push({ name, asset, image: null, loaded: false, elapsed: name === "candle" ? 0 : -1, anchor: null, cancelLoad: null });
     }
     this.motionPreference = platform.kind === "web" && typeof globalThis.matchMedia === "function"
       ? globalThis.matchMedia("(prefers-reduced-motion: reduce)") : null;
@@ -58,15 +59,18 @@ export class PixelEffects {
     return this.initialization;
   }
 
-  play(name: EffectName): void {
+  play(name: EffectName, anchor?: { x: number; y: number }): void {
     if (this.disposed || !this.visible || this.motionPreference?.matches) return;
     for (const layer of this.layers) {
-      if (layer.name === name) layer.elapsed = 0;
+      if (layer.name === name) {
+        layer.elapsed = 0;
+        layer.anchor = anchor ?? null;
+      }
     }
   }
 
   /** Width/height are logical Canvas units; the host applies DPR before compositing. */
-  draw(context: CanvasRenderingContext2D, width: number, height: number, now: number, active: boolean): void {
+  draw(context: CanvasRenderingContext2D, width: number, height: number, now: number, active: boolean, showCandle = true): void {
     if (this.disposed || !active || !this.visible) {
       this.lastTime = 0;
       return;
@@ -80,6 +84,7 @@ export class PixelEffects {
     for (const layer of this.layers) {
       if (!layer.loaded || !layer.image) continue;
       if (layer.name === "candle") {
+        if (!showCandle) continue;
         layer.elapsed = reduced ? 0 : (layer.elapsed + elapsed) % layer.asset.duration_seconds;
       } else {
         if (reduced) layer.elapsed = -1;
@@ -106,13 +111,17 @@ export class PixelEffects {
       } else if (layer.name === "gold") {
         drawWidth = 202 * scale;
         drawHeight = 194 * scale;
-        x = 263 * scale - drawWidth / 2;
-        y = 212 * scale - drawHeight / 2;
+        const cx = layer.anchor ? layer.anchor.x * scale : 263 * scale;
+        const cy = layer.anchor ? layer.anchor.y * scale : 212 * scale;
+        x = cx - drawWidth / 2;
+        y = cy - drawHeight / 2;
       } else {
         drawWidth = (layer.name === "poof" ? 202 : 360) * scale;
         drawHeight = (layer.name === "poof" ? 166 : 252) * scale;
-        x = (width - drawWidth) / 2;
-        y = (height - drawHeight) / 2;
+        const cx = layer.anchor ? layer.anchor.x * scale : width / 2;
+        const cy = layer.anchor ? layer.anchor.y * scale : height / 2;
+        x = cx - drawWidth / 2;
+        y = cy - drawHeight / 2;
       }
       context.drawImage(layer.image, frame.x, frame.y, frame.w, frame.h, x, y, drawWidth, drawHeight);
     }

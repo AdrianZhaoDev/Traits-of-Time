@@ -6,6 +6,7 @@ import type {
 
 const RUN_KEYS = ['reigns-ming.current-run.a.v1', 'reigns-ming.current-run.b.v1'] as const;
 const CODEX_KEY = 'reigns-ming.codex.v1';
+const CODEX_BACKUP_KEY = 'reigns-ming.codex.backup.v1';
 
 type SlotIndex = 0 | 1;
 type Slot = {
@@ -18,8 +19,14 @@ const EMPTY_SLOT: Slot = { raw: null, status: 'empty', generation: 0 };
 
 type RunEnvelope = { format: 1; generation: number; contentVersion: string; run: SwipeRunSnapshot; checksum: string };
 type CodexRead = { codex: ReignsCodexSnapshot; warning: string | null };
-type EndingRecord = CodexRead & { isNewDeath: boolean };
-type EndingReceipt = { lastRecordedRunId?: string; lastEndingHash?: string };
+type EndingRecord = CodexRead & { isNewDeath: boolean; newTitleIds: string[] };
+type RelicUnlock = CodexRead & { unlocked: boolean };
+type EndingStamp = { runId?: string; hash: string };
+type EndingReceipt = { lastRecordedRunId?: string; lastEndingHash?: string; recordedEndings?: EndingStamp[] };
+type CodexCollections = Pick<ReignsCodexSnapshot, 'unlockedCombos' | 'unlockedTitles'>;
+type CodexData = Omit<ReignsCodexSnapshot, keyof CodexCollections> & Partial<CodexCollections> & EndingReceipt;
+type CodexLoad = CodexRead & { raw: string | null; recovered: boolean; receipt: EndingReceipt };
+type CodexBackup = { raw: string; expected: string; checksum: string };
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -27,6 +34,12 @@ function isObject(value: unknown): value is Record<string, unknown> {
 
 function isCount(value: unknown): value is number {
   return typeof value === 'number' && value >= 0 && Number.isSafeInteger(value);
+}
+
+function isCountMap(value: unknown): value is Record<string, number> {
+  if (!isObject(value)) return false;
+  const prototype = Object.getPrototypeOf(value);
+  return (prototype === Object.prototype || prototype === null) && Object.values(value).every(isCount);
 }
 
 function isStringList(value: unknown): value is string[] {
@@ -59,7 +72,11 @@ function isEnding(value: unknown): value is SwipeEndingSummary {
   return isObject(value) && typeof value.victory === 'boolean' && typeof value.deathId === 'string'
     && typeof value.deathName === 'string' && typeof value.epitaph === 'string' && isCount(value.turnsSurvived)
     && isAct(value.maxAct) && Number.isSafeInteger(value.finalYear) && typeof value.identityTitle === 'string'
-    && isStringList(value.relicIds) && isStats(value.finalStats) && isCount(value.reputationEarned)
+    && isStringList(value.relicIds) && isStringList(value.activeCombos) && isStringList(value.newTitleIds)
+    && Array.isArray(value.earnedTitles) && value.earnedTitles.every(
+      (title) => isObject(title) && typeof title.id === 'string' && typeof title.name === 'string',
+    )
+    && isStats(value.finalStats) && isCount(value.reputationEarned)
     && typeof value.isNewDeath === 'boolean';
 }
 
@@ -69,10 +86,12 @@ function isRun(value: unknown): value is SwipeRunSnapshot {
     && isCount(value.prng.draws) && typeof value.identityId === 'string'
     && (value.region === 'R_SHANBEI' || value.region === 'R_CAPITAL' || value.region === 'R_JIANGNAN')
     && isAct(value.act) && isCount(value.turn) && isCount(value.totalTurns) && Number.isSafeInteger(value.year)
-    && isStats(value.stats) && isStringList(value.relics) && isStringList(value.flags)
-    && isCount(value.megaphoneCharge) && typeof value.megaphoneActiveThisCard === 'boolean'
+    && isStats(value.stats) && isStringList(value.relics) && isCountMap(value.relicCharges)
+    && isStringList(value.activeCombos) && isStringList(value.earnedTitleIds) && isStringList(value.flags)
+    && isCount(value.megaphoneCharge) && isCount(value.megaphoneChargeProgress)
+    && typeof value.megaphoneActiveThisCard === 'boolean'
     && isCount(value.usedMegaphoneCount) && isStringList(value.cardHistory)
-    && isObject(value.cardCounts) && Object.values(value.cardCounts).every(isCount)
+    && isCountMap(value.cardCounts)
     && isStringList(value.pendingInjectedCards) && isNullableString(value.currentCardId)
     && (value.draftOffers === null || isStringList(value.draftOffers)) && isNullableString(value.lastOutcomeToast)
     && (value.lastOutcomeDelta === null || isDelta(value.lastOutcomeDelta)) && (value.ended === null || isEnding(value.ended));
@@ -97,12 +116,33 @@ function inspectSlot(raw: string, contentVersion?: string): Slot {
   return { raw, generation: 0, status: 'damaged' };
 }
 
-function isCodex(value: unknown): value is ReignsCodexSnapshot & EndingReceipt {
+function isCodex(value: unknown): value is CodexData {
   return isObject(value) && value.version === 1 && isCount(value.runsCompleted) && isCount(value.victories)
     && isCount(value.bestTurns) && isCount(value.totalTurns) && isCount(value.reputation)
     && isStringList(value.unlockedDeaths) && isStringList(value.unlockedRelics)
+    && (value.unlockedCombos === undefined || isStringList(value.unlockedCombos))
+    && (value.unlockedTitles === undefined || isStringList(value.unlockedTitles))
     && (value.lastRecordedRunId === undefined || typeof value.lastRecordedRunId === 'string')
-    && (value.lastEndingHash === undefined || typeof value.lastEndingHash === 'string');
+    && (value.lastEndingHash === undefined || typeof value.lastEndingHash === 'string')
+    && (value.recordedEndings === undefined || (Array.isArray(value.recordedEndings) && value.recordedEndings.every(
+      (entry) => isObject(entry) && typeof entry.hash === 'string'
+        && (entry.runId === undefined || typeof entry.runId === 'string'),
+    )));
+}
+
+function isCodexBackup(value: unknown): value is CodexBackup {
+  return isObject(value) && typeof value.raw === 'string' && typeof value.expected === 'string'
+    && typeof value.checksum === 'string';
+}
+
+function parseStored<T>(raw: string | null, validate: (value: unknown) => value is T): T | null {
+  if (!raw) return null;
+  try {
+    const data: unknown = JSON.parse(raw);
+    return validate(data) ? data : null;
+  } catch {
+    return null;
+  }
 }
 
 export class ReignsCodexStore {
@@ -115,31 +155,71 @@ export class ReignsCodexStore {
   private emptyCodex(): ReignsCodexSnapshot {
     return {
       version: 1, runsCompleted: 0, victories: 0, bestTurns: 0, totalTurns: 0, reputation: 0,
-      unlockedDeaths: [], unlockedRelics: [...this.defaultRelics],
+      unlockedDeaths: [], unlockedRelics: [...this.defaultRelics], unlockedCombos: [], unlockedTitles: [],
     };
   }
 
-  private load(): CodexRead & EndingReceipt {
+  private load(): CodexLoad {
     let raw: string | null;
+    let recovered = false;
     try {
-      raw = this.storage.getItem(CODEX_KEY);
-    } catch {
-      return { codex: this.emptyCodex(), warning: '无法读取本机图鉴。' };
-    }
-    if (!raw) return { codex: this.emptyCodex(), warning: null };
-    try {
-      const data: unknown = JSON.parse(raw);
-      if (isCodex(data)) {
-        const { lastRecordedRunId, lastEndingHash, ...codex } = data;
-        for (const id of this.defaultRelics) {
-          if (!codex.unlockedRelics.includes(id)) codex.unlockedRelics.push(id);
-        }
-        return { codex, lastRecordedRunId, lastEndingHash, warning: null };
+      raw = this.storage.getItem(CODEX_KEY) || null;
+      const backup = parseStored(this.storage.getItem(CODEX_BACKUP_KEY), isCodexBackup);
+      // A failed write can leave valid JSON with the wrong balance. Only the planned bytes supersede the backup.
+      if (backup && raw !== backup.raw && (raw === null || sha256Json(raw) !== backup.expected)
+        && sha256Json([backup.raw, backup.expected]) === backup.checksum) {
+        raw = backup.raw;
+        recovered = true;
       }
     } catch {
-      // Do not replace an unreadable codex with new statistics.
+      return { codex: this.emptyCodex(), raw: null, recovered: false, receipt: {}, warning: '无法读取本机图鉴。' };
     }
-    return { codex: this.emptyCodex(), warning: '本机图鉴无法识别，原记录已保留。' };
+    const data = parseStored(raw, isCodex);
+    if (data) {
+      const { lastRecordedRunId, lastEndingHash, recordedEndings, unlockedCombos = [], unlockedTitles = [], ...base } = data;
+      for (const id of this.defaultRelics) {
+        if (!base.unlockedRelics.includes(id)) base.unlockedRelics.push(id);
+      }
+      return {
+        codex: { ...base, unlockedCombos, unlockedTitles }, raw, recovered,
+        receipt: { lastRecordedRunId, lastEndingHash, recordedEndings }, warning: null,
+      };
+    }
+    return {
+      codex: this.emptyCodex(), raw, recovered, receipt: {},
+      warning: raw === null ? null : '本机图鉴无法识别，原记录已保留。',
+    };
+  }
+
+  private writeVerified(key: string, raw: string): boolean {
+    this.storage.setItem(key, raw);
+    return this.storage.getItem(key) === raw;
+  }
+
+  private writeCodex(previous: CodexLoad, next: ReignsCodexSnapshot, receipt: EndingReceipt): boolean {
+    let replacing = false;
+    try {
+      const raw = JSON.stringify({ ...next, ...receipt });
+      if (previous.raw !== null) {
+        // Restore a good primary before replacing the only good backup.
+        if (previous.recovered && !this.writeVerified(CODEX_KEY, previous.raw)) return false;
+        const expected = sha256Json(raw);
+        const backup = JSON.stringify({ raw: previous.raw, expected, checksum: sha256Json([previous.raw, expected]) });
+        if (!this.writeVerified(CODEX_BACKUP_KEY, backup)) return false;
+      }
+      replacing = true;
+      if (this.writeVerified(CODEX_KEY, raw)) return true;
+    } catch {
+      // Report a failure unless the new codex was confirmed by a read-back.
+    }
+    if (replacing) {
+      try {
+        this.storage.setItem(CODEX_KEY, previous.raw ?? '');
+      } catch {
+        // The verified backup still holds the previous codex if the primary cannot be restored.
+      }
+    }
+    return false;
   }
 
   readCodex(): CodexRead {
@@ -149,20 +229,40 @@ export class ReignsCodexStore {
 
   /** Supply a run ID to distinguish two separate lives that end the same way. */
   recordEnding(ending: SwipeEndingSummary, runId?: string): EndingRecord {
-    const { codex, warning, lastRecordedRunId, lastEndingHash } = this.load();
+    const previous = this.load();
+    const { codex, warning, receipt } = previous;
     if (warning || this.readOnly) {
-      return { codex, isNewDeath: false, warning: warning ?? '当前只能查看图鉴，不能写入结局。' };
+      return { codex, isNewDeath: false, newTitleIds: [], warning: warning ?? '当前只能查看图鉴，不能写入结局。' };
+    }
+    const { lastRecordedRunId, lastEndingHash } = receipt;
+    const recorded = receipt.recordedEndings
+      ?? (lastEndingHash === undefined ? [] : [{ runId: lastRecordedRunId, hash: lastEndingHash }]);
+    if (runId !== undefined && (lastRecordedRunId === runId || recorded.some((entry) => entry.runId === runId))) {
+      return { codex, isNewDeath: false, newTitleIds: [], warning: null };
     }
     try {
-      // The UI may have updated the new-death badge since the first submission.
-      const { isNewDeath: _badge, ...result } = ending;
-      const endingHash = sha256Json(result);
-      const duplicate = runId !== undefined && lastRecordedRunId !== undefined
-        ? runId === lastRecordedRunId
-        : endingHash === lastEndingHash;
-      if (duplicate) return { codex, isNewDeath: false, warning: null };
+      // New-unlock badges are receipts, not part of the ending used to identify a retry.
+      // Empty Phase 2 collections keep the Phase 1 fingerprint comparable.
+      const { isNewDeath: _death, newTitleIds: _titles, activeCombos, earnedTitles, ...result } = ending;
+      const endingHash = sha256Json({
+        ...result,
+        ...(activeCombos.length > 0 ? { activeCombos } : {}),
+        ...(earnedTitles.length > 0 ? { earnedTitles } : {}),
+      });
+      if (recorded.some((entry) => (runId === undefined || entry.runId === undefined) && entry.hash === endingHash)) {
+        return { codex, isNewDeath: false, newTitleIds: [], warning: null };
+      }
 
       const isNewDeath = !codex.unlockedDeaths.includes(ending.deathId);
+      const unlockedCombos = new Set(codex.unlockedCombos);
+      for (const id of activeCombos) unlockedCombos.add(id);
+      const unlockedTitles = new Set(codex.unlockedTitles);
+      const newTitleIds: string[] = [];
+      for (const { id } of earnedTitles) {
+        if (unlockedTitles.has(id)) continue;
+        unlockedTitles.add(id);
+        newTitleIds.push(id);
+      }
       const next: ReignsCodexSnapshot = {
         ...codex,
         runsCompleted: codex.runsCompleted + 1,
@@ -171,14 +271,35 @@ export class ReignsCodexStore {
         totalTurns: codex.totalTurns + ending.turnsSurvived,
         reputation: codex.reputation + ending.reputationEarned,
         unlockedDeaths: isNewDeath ? [...codex.unlockedDeaths, ending.deathId] : codex.unlockedDeaths,
+        unlockedCombos: [...unlockedCombos],
+        unlockedTitles: [...unlockedTitles],
       };
-      const raw = JSON.stringify({ ...next, lastRecordedRunId: runId, lastEndingHash: endingHash });
-      this.storage.setItem(CODEX_KEY, raw);
-      if (this.storage.getItem(CODEX_KEY) === raw) return { codex: next, isNewDeath, warning: null };
+      if (this.writeCodex(previous, next, {
+        lastRecordedRunId: runId, lastEndingHash: endingHash,
+        recordedEndings: [...recorded, { runId, hash: endingHash }],
+      })) {
+        return { codex: next, isNewDeath, newTitleIds, warning: null };
+      }
     } catch {
       // The caller only sees committed statistics after read-back confirmation.
     }
-    return { codex, isNewDeath: false, warning: '无法确认结局已记入图鉴，请重新读取记录。' };
+    return { codex, isNewDeath: false, newTitleIds: [], warning: '无法确认结局已记入图鉴，请重新读取记录。' };
+  }
+
+  unlockRelic(relicId: string, cost: number): RelicUnlock {
+    const previous = this.load();
+    const { codex, warning, receipt } = previous;
+    if (this.readOnly) return { codex, unlocked: false, warning: '当前为只读模式，无法解锁奇物。' };
+    if (warning || typeof relicId !== 'string' || relicId.trim().length === 0 || !isCount(cost)
+      || codex.unlockedRelics.includes(relicId) || codex.reputation < cost) {
+      return { codex, unlocked: false, warning };
+    }
+
+    const next = { ...codex, reputation: codex.reputation - cost, unlockedRelics: [...codex.unlockedRelics, relicId] };
+    if (this.writeCodex(previous, next, receipt)) {
+      return { codex: next, unlocked: true, warning: null };
+    }
+    return { codex, unlocked: false, warning: '无法确认奇物已解锁，请重新读取图鉴。' };
   }
 }
 
@@ -306,8 +427,10 @@ export class SwipeStore implements SwipeStorePort {
     const head = this.scanSlots();
     if (this.readStatus === 'unavailable') {
       const { codex, warning } = this.codex.readCodex();
-      return { codex, isNewDeath: false, warning: warning ?? '无法读取本局存档，结局未记入图鉴。' };
+      return { codex, isNewDeath: false, newTitleIds: [], warning: warning ?? '无法读取本局存档，结局未记入图鉴。' };
     }
     return this.codex.recordEnding(ending, head === null ? undefined : this.slots[head].runId);
   }
+
+  unlockRelic(relicId: string, cost: number): RelicUnlock { return this.codex.unlockRelic(relicId, cost); }
 }

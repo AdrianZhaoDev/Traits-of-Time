@@ -63,12 +63,17 @@ function drawWrapped(
   throw new Error('战报文字超出分享图的可读范围。');
 }
 
-export function drawReignsShareCard(platform: GamePlatform, summary: SwipeEndingSummary, relicNames: string[]): HTMLCanvasElement {
+export function drawReignsReportCard(platform: GamePlatform, summary: SwipeEndingSummary, relicNames: string[]): HTMLCanvasElement {
   const canvas = platform.createCanvas();
   canvas.width = WIDTH;
   canvas.height = HEIGHT;
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('无法绘制战报分享图。');
+
+  const primaryTitle = summary.earnedTitles[0];
+  const comboCount = summary.activeCombos.length;
+  const headingY = primaryTitle ? 17 : 35;
+  const reportLabel = comboCount > 0 ? `本局战报 · 羁绊：${comboCount} 项` : '本局战报';
 
   ctx.fillStyle = ink.paper;
   ctx.fillRect(0, 0, WIDTH, HEIGHT);
@@ -78,16 +83,26 @@ export function drawReignsShareCard(platform: GamePlatform, summary: SwipeEnding
   ctx.fillRect(0, 100, WIDTH, 4);
   ctx.textBaseline = 'top';
   ctx.font = `800 28px ${fonts.title}`;
-  ctx.fillText(GAME_NAME, INSET, 35);
+  ctx.fillText(GAME_NAME, INSET, headingY);
+  const reportWidth = INNER_WIDTH - Math.ceil(ctx.measureText(GAME_NAME).width) - 16;
   ctx.font = `700 24px ${fonts.body}`;
   ctx.textAlign = 'right';
-  ctx.fillText('本局战报', WIDTH - INSET, 38);
+  ctx.fillText(reportLabel, WIDTH - INSET, headingY + 3, reportWidth);
   ctx.textAlign = 'left';
+  if (primaryTitle) {
+    const label = `称号：${primaryTitle.name}`;
+    ctx.font = `700 26px ${fonts.body}`;
+    const badgeWidth = Math.min(INNER_WIDTH, Math.ceil(ctx.measureText(label).width) + 24);
+    ctx.fillStyle = ink.accent;
+    ctx.fillRect(INSET, 52, badgeWidth, 40);
+    ctx.fillStyle = ink.accentInk;
+    ctx.fillText(label, INSET + 12, 58, badgeWidth - 24);
+  }
 
   ctx.fillStyle = ink.accent;
   let y = 126 + drawWrapped(ctx, summary.deathName, INSET, 126, INNER_WIDTH, 104, 52, 36, 800) + 10;
   ctx.fillStyle = ink.text;
-  y += drawWrapped(ctx, `称号：${summary.identityTitle}`, INSET, y, INNER_WIDTH, 68, 30, 24, 700) + 5;
+  y += drawWrapped(ctx, `身份：${summary.identityTitle}`, INSET, y, INNER_WIDTH, 68, 30, 24, 700) + 5;
   ctx.font = `26px ${fonts.body}`;
   ctx.fillText(`第${summary.maxAct}幕 · 存活 ${summary.turnsSurvived} 回合 · ${summary.finalYear} 年`, INSET, y);
   y += 52;

@@ -30,3 +30,11 @@ if (typeof globalThis.structuredClone !== "function") {
     return clone(value);
   };
 }
+
+if (typeof Object.hasOwn !== "function") {
+  const hasOwn = (object, property) => {
+    if (object === null || object === undefined) throw new TypeError("Cannot convert undefined or null to object");
+    return Object.prototype.hasOwnProperty.call(Object(object), property);
+  };
+  Object.defineProperty(Object, "hasOwn", { value: hasOwn, writable: true, configurable: true, enumerable: false });
+}

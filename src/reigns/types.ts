@@ -20,7 +20,7 @@ export type SwipeOverlay =
 export type SwipeCondition =
   | { op: 'all' | 'any'; conditions: SwipeCondition[] }
   | { op: 'not'; condition: SwipeCondition }
-  | { op: 'has'; collection: 'relics' | 'flags'; id: string }
+  | { op: 'has'; collection: 'relics' | 'flags' | 'combos'; id: string }
   | { op: 'is'; field: 'region' | 'caste' | 'identity'; value: string }
   | {
       op: 'compare';
@@ -45,6 +45,8 @@ export interface RelicHijackRule {
   side: 'left' | 'right';
   overrideChoice: SwipeChoice;
   hintBanner: string;
+  consumeCharge?: boolean;
+  requiresComboId?: string;
 }
 
 export interface MegaphoneOverride {
@@ -57,6 +59,7 @@ export interface SwipeCardDef {
   act?: 1 | 2 | 3;
   region?: RegionId;
   isBoss?: boolean;
+  isGolden?: boolean;
   yearLabel?: string;
   tags: string[];
   speakerName: string;
@@ -75,7 +78,9 @@ export interface SwipeCardDef {
 export interface RelicPassiveHooks {
   everyNCards?: { interval: number; delta: StatDelta; toast: string };
   guardTag?: { tag: string; scaleNegativeDelta: number };
+  boostTag?: { tag: string; scalePositiveDelta: number; bonusDelta?: StatDelta };
   lowStatShield?: { stat: SwipeStat; max: number; blockTags: string[]; bonusDelta: StatDelta };
+  charges?: { initial: number; max: number; label: string };
   hijackWeightMultiplier?: number;
 }
 
@@ -87,6 +92,40 @@ export interface RelicDef {
   summary: string;
   passiveHooks?: RelicPassiveHooks;
   unlockCost: number;
+}
+
+export interface ComboEffects {
+  megaphoneChargeIntervalOverride?: number;
+  bonusRelicCharges?: Record<string, number>;
+  guardTags?: Array<{ tag: string; scaleNegativeDelta: number }>;
+  boostTags?: Array<{ tag: string; scalePositiveDelta: number }>;
+}
+
+export interface ComboDef {
+  id: string;
+  name: string;
+  summary: string;
+  requireRelics: string[];
+  requireAnyRelic?: string[];
+  minMegaphoneUses?: number;
+  injectCardIds: string[];
+  titleId: string;
+  effects?: ComboEffects;
+}
+
+export type TitleCategory = 'combo' | 'victory' | 'milestone' | 'relic';
+
+export interface TitleDef {
+  id: string;
+  name: string;
+  description: string;
+  hint: string;
+  category: TitleCategory;
+  comboId?: string;
+  requireVictory?: boolean;
+  minTurns?: number;
+  minMegaphoneUses?: number;
+  condition?: SwipeCondition;
 }
 
 export interface DeathDef {
@@ -133,6 +172,8 @@ export interface ReignsContentBundle {
   manifest: ReignsManifest;
   identities: IdentityStarterDef[];
   relics: RelicDef[];
+  combos: ComboDef[];
+  titles: TitleDef[];
   deaths: DeathDef[];
   megaphone: MegaphoneConfig;
   cards: SwipeCardDef[];
@@ -140,9 +181,17 @@ export interface ReignsContentBundle {
 
 export interface ActiveCardView {
   card: SwipeCardDef;
+  isGolden: boolean;
   left: SwipeChoice;
   right: SwipeChoice;
-  activeHijack: { relicId: string; relicName: string; side: 'left' | 'right'; banner: string } | null;
+  activeHijack: {
+    relicId: string;
+    relicName: string;
+    side: 'left' | 'right';
+    banner: string;
+    consumesCharge?: boolean;
+    chargeLabel?: string;
+  } | null;
   megaphoneActive: boolean;
   canUseMegaphone: boolean;
   megaphoneChoice: SwipeChoice | null;
@@ -159,6 +208,9 @@ export interface SwipeEndingSummary {
   finalYear: number;
   identityTitle: string;
   relicIds: string[];
+  activeCombos: string[];
+  earnedTitles: Array<{ id: string; name: string }>;
+  newTitleIds: string[];
   finalStats: SwipeStats;
   reputationEarned: number;
   isNewDeath: boolean;
@@ -177,8 +229,12 @@ export interface SwipeRunSnapshot {
   year: number;
   stats: SwipeStats;
   relics: string[];
+  relicCharges: Record<string, number>;
+  activeCombos: string[];
+  earnedTitleIds: string[];
   flags: string[];
   megaphoneCharge: number;
+  megaphoneChargeProgress: number;
   megaphoneActiveThisCard: boolean;
   usedMegaphoneCount: number;
   cardHistory: string[];
@@ -200,6 +256,8 @@ export interface ReignsCodexSnapshot {
   reputation: number;
   unlockedDeaths: string[];
   unlockedRelics: string[];
+  unlockedCombos: string[];
+  unlockedTitles: string[];
 }
 
 export type SaveReadStatus = 'empty' | 'ready' | 'damaged' | 'incompatible' | 'unavailable';
@@ -223,6 +281,8 @@ export type SwipeUiEvent =
   | { kind: 'card_drawn'; cardId: string; act: 1 | 2 | 3; region: RegionId }
   | { kind: 'swiped'; side: 'left' | 'right' | 'megaphone'; delta: StatDelta; hijackTriggered: boolean }
   | { kind: 'relic_picked'; relicId: string }
+  | { kind: 'combo_activated'; comboId: string; comboName: string; titleId: string }
+  | { kind: 'relic_unlocked'; relicId: string; cost: number }
   | { kind: 'megaphone_activated' }
   | { kind: 'died'; deathId: string }
   | { kind: 'victory' };
@@ -238,7 +298,17 @@ export interface SwipeStorePort {
   writeRun(run: SwipeRunSnapshot, overwriteAcknowledged?: boolean): boolean;
   clearRun(): void;
   readCodex(): { codex: ReignsCodexSnapshot; warning: string | null };
-  recordEnding(ending: SwipeEndingSummary): { codex: ReignsCodexSnapshot; isNewDeath: boolean; warning: string | null };
+  recordEnding(ending: SwipeEndingSummary): {
+    codex: ReignsCodexSnapshot;
+    isNewDeath: boolean;
+    newTitleIds: string[];
+    warning: string | null;
+  };
+  unlockRelic(relicId: string, cost: number): {
+    codex: ReignsCodexSnapshot;
+    unlocked: boolean;
+    warning: string | null;
+  };
 }
 
 export interface SwipeControllerPort {
@@ -251,6 +321,7 @@ export interface SwipeControllerPort {
   swipeCard(side: 'left' | 'right'): void;
   activateMegaphone(): void;
   useMegaphoneChoice(): void;
+  unlockRelic(relicId: string): void;
   openRelicDetail(relicId: string): void;
   openOverlay(overlay: Exclude<SwipeOverlay, 'relicDetail'>): void;
   closeOverlay(): void;

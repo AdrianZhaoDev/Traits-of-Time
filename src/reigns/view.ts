@@ -3,6 +3,7 @@ import { GAME_NAME, HOME_TITLE } from '../brand';
 import type { GamePlatform } from '../platform';
 import { Ui, fonts, ink, type Style, type UiScene } from '../ui';
 import type {
+  ComboDef,
   DeathDef,
   RegionId,
   RelicDef,
@@ -31,7 +32,26 @@ const RELIC_SHORT_NAME: Readonly<Record<string, string>> = {
   CARD_MODERN_CORN: '玉米良种',
   CARD_MODERN_GLUE: '502军刀',
   CARD_MODERN_FLASHLIGHT: '强光手电',
+  CARD_NATIVE_BOWL: '粗陶破碗',
+  CARD_MODERN_CALCULATOR: '计算器',
+  CARD_MODERN_ANTIBIOTIC: '抗生素',
+  CARD_MODERN_LIGHTER: '打火机',
+  CARD_NATIVE_BOOK: '蒙书杆秤',
 };
+
+type CodexTab = 'deaths' | 'relics' | 'combos';
+
+function hasOwn(record: Record<string, unknown>, key: string): boolean {
+  return Object.prototype.hasOwnProperty.call(record, key);
+}
+
+function comboMatchesRelics(combo: ComboDef, held: ReadonlySet<string>): boolean {
+  if (!combo.requireRelics.every((id) => held.has(id))) return false;
+  if (combo.requireAnyRelic && combo.requireAnyRelic.length > 0) {
+    return combo.requireAnyRelic.some((id) => held.has(id));
+  }
+  return true;
+}
 
 function formatStatValue(value: number): string {
   return Number.isInteger(value) ? String(value) : value.toFixed(1);
@@ -45,6 +65,8 @@ const EDGE_HINT: Readonly<Record<NonNullable<DeathDef['triggerEdge']>, string>> 
 };
 
 export class SwipeViewBuilder {
+  private codexTab: CodexTab = 'deaths';
+
   constructor(
     private readonly controller: SwipeControllerPort,
     private readonly audio: GameAudio,
@@ -95,7 +117,7 @@ export class SwipeViewBuilder {
 
     const headings: Record<Exclude<SwipeOverlay, 'relicDetail'>, string> = {
       relicDraft: draftHeading,
-      codex: '明末作死与生涯图鉴',
+      codex: '图鉴与奇物工坊',
       sound: '声音设置',
       restart: '确认重新开局',
       saveFailure: '本地存档未确认',
@@ -116,8 +138,10 @@ export class SwipeViewBuilder {
 
     if (name === 'relicDraft') {
       const offers = snapshot.run?.draftOffers ?? [];
+      const heldRelics = snapshot.run?.relics ?? [];
+      const activeComboSet = new Set(snapshot.run?.activeCombos ?? []);
       const relics = new Map(snapshot.content.relics.map((item) => [item.id, item]));
-      body = ui.text('选定 1 件词条上桌，自动介入对应事件并可改写滑卡结果：', inner, {
+      body = ui.text('选定 1 件词条上桌，自动介入对应事件并可凑齐双词条羁绊：', inner, {
         color: ink.muted,
         fontSize: ui.px(14),
         lineHeight: ui.px(21),
@@ -126,7 +150,11 @@ export class SwipeViewBuilder {
       for (const relicId of offers) {
         const relic = relics.get(relicId);
         if (!relic) continue;
-        body += this.relicOfferCard(ui, relic, inner, snapshot.busy);
+        const hypothetical = new Set([...heldRelics, relic.id]);
+        const readyCombos = snapshot.content.combos
+          .filter((combo) => !activeComboSet.has(combo.id) && !combo.minMegaphoneUses && comboMatchesRelics(combo, hypothetical))
+          .map((combo) => combo.name);
+        body += this.relicOfferCard(ui, relic, inner, snapshot.busy, readyCombos);
       }
       footer = ui.text(
         offers.length <= 1 ? '点击上方奇物立即带入本局。' : '点击上方任意词条立即带入本局。',
@@ -345,7 +373,7 @@ export class SwipeViewBuilder {
 
     const half = Math.floor((width - gap) / 2);
     const utilityRow = ui.row(
-      ui.button('homeCodex', '作死图鉴', half, () => this.controller.openOverlay('codex'), {
+      ui.button('homeCodex', '图鉴与工坊', half, () => this.controller.openOverlay('codex'), {
         height: utilityHeight,
       })
         + ui.view(
@@ -358,7 +386,14 @@ export class SwipeViewBuilder {
       { height: utilityHeight, marginTop: gap },
     );
 
-    const codexLine = `死因图鉴 ${snapshot.codex.unlockedDeaths.length}/${snapshot.content.deaths.length} · 最高存活 ${snapshot.codex.bestTurns} 幕 · 声望 ${snapshot.codex.reputation}`;
+    const realDeaths = snapshot.content.deaths.filter((d) => d.triggerEdge !== 'victory');
+    const unlockedDeathSet = new Set(snapshot.codex.unlockedDeaths);
+    const unlockedRealDeathCount = realDeaths.filter((d) => unlockedDeathSet.has(d.id)).length;
+    const unlockedRelicSet = new Set([
+      ...snapshot.codex.unlockedRelics,
+      ...snapshot.content.relics.filter((r) => r.unlockCost === 0).map((r) => r.id),
+    ]);
+    const codexLine = `奇物 ${unlockedRelicSet.size}/${snapshot.content.relics.length} · 死因 ${unlockedRealDeathCount}/${realDeaths.length} · 称号 ${snapshot.codex.unlockedTitles.length}/${snapshot.content.titles.length} · 声望 ${snapshot.codex.reputation}`;
     const footerInfo =
       ui.text(codexLine, width, {
         fontSize: ui.px(13),
@@ -592,12 +627,25 @@ export class SwipeViewBuilder {
     );
 
     const relicMap = new Map(snapshot.content.relics.map((item) => [item.id, item]));
+    const activeComboSet = new Set(run.activeCombos);
+    const activeCombos = snapshot.content.combos.filter((combo) => activeComboSet.has(combo.id));
+    const comboRelicIds = new Set<string>();
+    for (const combo of activeCombos) {
+      for (const id of combo.requireRelics) comboRelicIds.add(id);
+      if (combo.requireAnyRelic) {
+        for (const id of combo.requireAnyRelic) {
+          if (run.relics.includes(id)) comboRelicIds.add(id);
+        }
+      }
+    }
+
     const relicSlots = [0, 1, 2]
       .map((slotIdx) => {
         const relicId = run.relics[slotIdx];
         const relic = relicId ? relicMap.get(relicId) : undefined;
         const slotWidth = slotIdx === 2 ? width - megaW - barGap * 3 - slotW * 2 : slotW;
         const isHijacking = activeCard?.activeHijack?.relicId === relicId;
+        const inCombo = relicId ? comboRelicIds.has(relicId) : false;
         if (!relic) {
           return ui.view(
             ui.text(slotIdx === 1 ? '6幕解锁' : '14幕解锁', slotWidth - ui.px(8), {
@@ -621,7 +669,12 @@ export class SwipeViewBuilder {
         }
         const imgSize = ui.px(compact ? 26 : 30);
         const labelW = Math.max(ui.px(32), slotWidth - imgSize - ui.px(14));
-        const shortName = RELIC_SHORT_NAME[relic.id] ?? relic.name.slice(0, 4);
+        const baseShort = RELIC_SHORT_NAME[relic.id] ?? relic.name.slice(0, 4);
+        const chargeSuffix =
+          relic.passiveHooks?.charges && hasOwn(run.relicCharges, relic.id)
+            ? `·${run.relicCharges[relic.id]}`
+            : '';
+        const shortName = `${baseShort}${chargeSuffix}`;
         return ui.view(
           ui.control(
             `relicSlot_${slotIdx}`,
@@ -643,9 +696,9 @@ export class SwipeViewBuilder {
               paddingLeft: ui.px(4),
               paddingRight: ui.px(4),
               justifyContent: 'center',
-              borderWidth: ui.px(isHijacking ? 2 : 1.5),
-              borderColor: isHijacking ? ink.accent : ink.text,
-              backgroundColor: isHijacking ? ink.sunSoft : ink.surface,
+              borderWidth: ui.px(isHijacking || inCombo ? 2 : 1.5),
+              borderColor: isHijacking ? ink.accent : inCombo ? '#C88A14' : ink.text,
+              backgroundColor: isHijacking ? ink.sunSoft : inCombo ? '#FFF7D6' : ink.surface,
               borderRadius: ui.px(8),
             },
             () => this.controller.openRelicDetail(relic.id),
@@ -681,12 +734,16 @@ export class SwipeViewBuilder {
 
     // 4. Bottom Banner & Utility Footer
     const bannerH = ui.px(compact ? 36 : 42);
+    const activeComboText = activeCombos.length > 0
+      ? `✨ 羁绊生效：${activeCombos.map((c) => c.name).join(' · ')}`
+      : null;
     const bannerText =
       (megaActive && activeCard?.megaphoneLine ? `📢 “${activeCard.megaphoneLine}”` : null)
       ?? (activeCard?.activeHijack ? `💡 ${activeCard.activeHijack.banner}` : null)
       ?? run.lastOutcomeToast
+      ?? activeComboText
       ?? '左右滑卡做出抉择 · 别让任何指标跌到 0 或爆满 100';
-    const bannerHighlight = Boolean(megaActive || activeCard?.activeHijack);
+    const bannerHighlight = Boolean(megaActive || activeCard?.activeHijack || activeCard?.isGolden);
     const bannerBox = ui.view(
       ui.text(bannerText, width - ui.px(16), {
         fontSize: ui.px(13),
@@ -713,6 +770,9 @@ export class SwipeViewBuilder {
     const utilGap = ui.px(8);
     const btnW = ui.px(66);
     const progressW = width - btnW * 3 - utilGap * 3;
+    const progressSub = activeCombos.length > 0
+      ? `第 ${Math.max(1, run.turn)}/${run.totalTurns} 幕 · ✨${activeCombos.length}羁绊`
+      : `第 ${Math.max(1, run.turn)}/${run.totalTurns} 幕`;
     const progressRow = ui.row(
       ui.view(
         ui.text(`崇祯 ${run.year} 年 · ${REGION_LABEL[run.region]}`, progressW, {
@@ -720,10 +780,10 @@ export class SwipeViewBuilder {
           lineHeight: ui.px(16),
           fontWeight: '700',
         })
-          + ui.text(`第 ${Math.max(1, run.turn)}/${run.totalTurns} 幕`, progressW, {
+          + ui.text(progressSub, progressW, {
             fontSize: ui.px(12),
             lineHeight: ui.px(16),
-            color: ink.muted,
+            color: activeCombos.length > 0 ? ink.accent : ink.muted,
           }),
         { width: progressW },
       )
@@ -784,12 +844,27 @@ export class SwipeViewBuilder {
     return ui.view(body, { width, height, marginLeft: gutter });
   }
 
-  private relicOfferCard(ui: Ui, relic: RelicDef, inner: number, busy: boolean): string {
+  private relicOfferCard(
+    ui: Ui,
+    relic: RelicDef,
+    inner: number,
+    busy: boolean,
+    readyCombos: readonly string[] = [],
+  ): string {
     const pad = ui.px(10);
     const border = ui.px(2);
     const imgSize = ui.px(52);
     const gap = ui.px(10);
     const textW = inner - 2 * (pad + border) - imgSize - gap;
+    const comboHint = readyCombos.length > 0
+      ? ui.text(`✨ 选中即激活羁绊：${readyCombos.join('、')}`, textW, {
+          fontSize: ui.px(13),
+          lineHeight: ui.px(19),
+          fontWeight: '800',
+          color: ink.accent,
+          marginTop: ui.px(4),
+        })
+      : '';
     return ui.control(
       `draft_${relic.id}`,
       `选择 ${relic.name}`,
@@ -806,7 +881,8 @@ export class SwipeViewBuilder {
                 lineHeight: ui.px(20),
                 color: ink.muted,
                 marginTop: ui.px(4),
-              }),
+              })
+              + comboHint,
             { width: textW, marginLeft: gap },
           ),
         inner - 2 * (pad + border),
@@ -817,9 +893,9 @@ export class SwipeViewBuilder {
         padding: pad,
         marginBottom: ui.px(10),
         borderWidth: border,
-        borderColor: ink.text,
+        borderColor: readyCombos.length > 0 ? '#C88A14' : ink.text,
         borderRadius: ui.px(10),
-        backgroundColor: busy ? ink.disabled : ink.surface,
+        backgroundColor: busy ? ink.disabled : readyCombos.length > 0 ? '#FFF7D6' : ink.surface,
       },
       () => this.controller.pickDraftRelic(relic.id),
       { disabled: busy },
@@ -837,6 +913,35 @@ export class SwipeViewBuilder {
     if (!relic) return ui.finish('', height, true);
     const width = this.modalContentWidth(ui);
     const header = this.modalHeader(ui, '随身奇物详情', width, false, false);
+    const run = snapshot.run;
+    const chargeMeta = relic.passiveHooks?.charges;
+    const chargeLine =
+      chargeMeta && run && hasOwn(run.relicCharges, relic.id)
+        ? ui.text(`当前余量：${run.relicCharges[relic.id]} / ${chargeMeta.max} ${chargeMeta.label}`, width, {
+            fontSize: ui.px(14),
+            lineHeight: ui.px(21),
+            fontWeight: '700',
+            color: ink.accent,
+            marginTop: ui.px(10),
+          })
+        : '';
+    const relatedCombos = snapshot.content.combos.filter(
+      (combo) =>
+        combo.requireRelics.includes(relic.id)
+        || (combo.requireAnyRelic ? combo.requireAnyRelic.includes(relic.id) : false),
+    );
+    const comboLines = relatedCombos.length > 0
+      ? ui.text(
+          `关联羁绊：${relatedCombos.map((c) => `${c.name}（${c.summary}）`).join('；')}`,
+          width,
+          {
+            fontSize: ui.px(13),
+            lineHeight: ui.px(20),
+            color: ink.muted,
+            marginTop: ui.px(10),
+          },
+        )
+      : '';
     const body =
       ui.image(this.platform.asset(relic.icon), ui.px(72), ui.px(72), { marginBottom: ui.px(12) })
       + ui.text(`${relic.name} · ${relic.rarity}`, width, {
@@ -849,7 +954,9 @@ export class SwipeViewBuilder {
         fontSize: ui.px(15),
         lineHeight: ui.px(23),
         color: ink.text,
-      });
+      })
+      + chargeLine
+      + comboLines;
     return this.modal(
       ui,
       'relicDetail',
@@ -865,21 +972,77 @@ export class SwipeViewBuilder {
   }
 
   private codexBody(ui: Ui, snapshot: SwipeAppSnapshot, width: number): string {
-    const unlocked = new Set(snapshot.codex.unlockedDeaths);
-    const deaths = snapshot.content.deaths;
-    let body =
-      ui.text(
-        `累计完成 ${snapshot.codex.runsCompleted} 局 · 通关 ${snapshot.codex.victories} 次 · 最高存活 ${snapshot.codex.bestTurns} 幕 · 穿越声望 ${snapshot.codex.reputation}`,
-        width,
-        { fontSize: ui.px(14), lineHeight: ui.px(22), color: ink.muted, marginBottom: ui.px(12) },
-      )
-      + ui.text(`死因与结局收集：${unlocked.size} / ${deaths.length}`, width, {
-        fontSize: ui.px(16),
-        fontWeight: '800',
-        marginBottom: ui.px(12),
-      });
+    const gap = ui.px(8);
+    const tabW = Math.floor((width - gap * 2) / 3);
+    const tabH = ui.px(44);
+    const tabs: ReadonlyArray<{ id: CodexTab; label: string }> = [
+      { id: 'deaths', label: '作死图鉴' },
+      { id: 'relics', label: '奇物工坊' },
+      { id: 'combos', label: '羁绊称号' },
+    ];
+    const tabRow = ui.row(
+      tabs
+        .map((tab, idx) => {
+          const active = this.codexTab === tab.id;
+          const w = idx === 2 ? width - tabW * 2 - gap * 2 : tabW;
+          return ui.view(
+            ui.button(
+              `codexTab_${tab.id}`,
+              tab.label,
+              w,
+              () => {
+                this.codexTab = tab.id;
+                this.invalidate();
+              },
+              {
+                height: tabH,
+                fontSize: ui.px(14),
+                fill: active ? ink.sun : ink.surface,
+                color: ink.text,
+                border: active ? ink.accent : ink.text,
+              },
+            ),
+            { marginLeft: idx === 0 ? 0 : gap },
+          );
+        })
+        .join(''),
+      width,
+      { height: tabH, marginBottom: ui.px(12) },
+    );
 
-    for (const death of deaths) {
+    const summary = ui.text(
+      `累计完成 ${snapshot.codex.runsCompleted} 局 · 通关 ${snapshot.codex.victories} 次 · 最高存活 ${snapshot.codex.bestTurns} 幕 · 可用声望 ${snapshot.codex.reputation}`,
+      width,
+      { fontSize: ui.px(14), lineHeight: ui.px(22), color: ink.muted, marginBottom: ui.px(12) },
+    );
+
+    if (this.codexTab === 'relics') {
+      return tabRow + summary + this.codexRelicsBody(ui, snapshot, width);
+    }
+    if (this.codexTab === 'combos') {
+      return tabRow + summary + this.codexCombosBody(ui, snapshot, width);
+    }
+
+    const unlocked = new Set(snapshot.codex.unlockedDeaths);
+    const realDeaths = snapshot.content.deaths.filter((d) => d.triggerEdge !== 'victory');
+    const victoryEntry = snapshot.content.deaths.find((d) => d.triggerEdge === 'victory');
+    const unlockedRealCount = realDeaths.filter((d) => unlocked.has(d.id)).length;
+
+    let body =
+      tabRow
+      + summary
+      + ui.text(
+        `作死图鉴：${unlockedRealCount} / ${realDeaths.length}`
+          + (victoryEntry ? ` · 通关结局：${unlocked.has(victoryEntry.id) ? '已达成' : '未达成'}` : ''),
+        width,
+        {
+          fontSize: ui.px(16),
+          fontWeight: '800',
+          marginBottom: ui.px(12),
+        },
+      );
+
+    for (const death of snapshot.content.deaths) {
       const seen = unlocked.has(death.id);
       const hint = death.triggerEdge ? EDGE_HINT[death.triggerEdge] : '特定事件触发';
       body += ui.view(
@@ -908,13 +1071,195 @@ export class SwipeViewBuilder {
     return body;
   }
 
+  private codexRelicsBody(ui: Ui, snapshot: SwipeAppSnapshot, width: number): string {
+    const unlockedSet = new Set(snapshot.codex.unlockedRelics);
+    const unlockedCount = snapshot.content.relics.filter(
+      (r) => r.unlockCost === 0 || unlockedSet.has(r.id),
+    ).length;
+    let body = ui.text(`现代与本土奇物库：${unlockedCount} / ${snapshot.content.relics.length}`, width, {
+      fontSize: ui.px(16),
+      fontWeight: '800',
+      marginBottom: ui.px(12),
+    });
+
+    const imgSize = ui.px(48);
+    const pad = ui.px(10);
+    const gap = ui.px(10);
+    const innerW = width - pad * 2 - ui.px(4);
+    const textW = innerW - imgSize - gap;
+
+    for (const relic of snapshot.content.relics) {
+      const isUnlocked = relic.unlockCost === 0 || unlockedSet.has(relic.id);
+      const canAfford = snapshot.codex.reputation >= relic.unlockCost;
+      const actionArea = isUnlocked
+        ? ui.text('已解锁 · 可在开局与补给池中抽到', innerW, {
+            fontSize: ui.px(13),
+            lineHeight: ui.px(20),
+            color: ink.muted,
+            fontWeight: '700',
+            marginTop: ui.px(8),
+          })
+        : ui.button(
+            `unlockRelic_${relic.id}`,
+            canAfford ? `消耗 ${relic.unlockCost} 声望解锁` : `需 ${relic.unlockCost} 声望（当前 ${snapshot.codex.reputation}）`,
+            innerW,
+            () => this.controller.unlockRelic(relic.id),
+            {
+              primary: canAfford,
+              height: ui.px(44),
+              fontSize: ui.px(14),
+              marginTop: ui.px(8),
+              disabled: !canAfford || snapshot.busy || Boolean(snapshot.readOnlyReason),
+            },
+          );
+
+      body += ui.view(
+        ui.row(
+          ui.image(this.platform.asset(relic.icon), imgSize, imgSize)
+            + ui.view(
+              ui.text(`${relic.name}（${relic.rarity}）`, textW, {
+                fontSize: ui.px(15),
+                lineHeight: ui.px(21),
+                fontWeight: '800',
+              })
+                + ui.text(relic.summary, textW, {
+                  fontSize: ui.px(13),
+                  lineHeight: ui.px(19),
+                  color: ink.muted,
+                  marginTop: ui.px(3),
+                }),
+              { width: textW, marginLeft: gap },
+            ),
+          innerW,
+        )
+          + actionArea,
+        {
+          width,
+          padding: pad,
+          marginBottom: ui.px(10),
+          borderWidth: ui.px(1.5),
+          borderColor: isUnlocked ? ink.line : ink.text,
+          borderRadius: ui.px(10),
+          backgroundColor: isUnlocked ? ink.surface : ink.paper,
+        },
+      );
+    }
+    return body;
+  }
+
+  private codexCombosBody(ui: Ui, snapshot: SwipeAppSnapshot, width: number): string {
+    const relicMap = new Map(snapshot.content.relics.map((r) => [r.id, RELIC_SHORT_NAME[r.id] ?? r.name]));
+    const unlockedCombos = new Set(snapshot.codex.unlockedCombos);
+    const unlockedTitles = new Set(snapshot.codex.unlockedTitles);
+
+    let body = ui.text(`双词条羁绊：${unlockedCombos.size} / ${snapshot.content.combos.length}`, width, {
+      fontSize: ui.px(16),
+      fontWeight: '800',
+      marginBottom: ui.px(10),
+    });
+
+    for (const combo of snapshot.content.combos) {
+      const seen = unlockedCombos.has(combo.id);
+      const reqParts: string[] = combo.requireRelics.map((id) => relicMap.get(id) ?? id);
+      if (combo.requireAnyRelic && combo.requireAnyRelic.length > 0) {
+        reqParts.push(combo.requireAnyRelic.map((id) => relicMap.get(id) ?? id).join(' / '));
+      }
+      if (combo.minMegaphoneUses) {
+        reqParts.push(`大喇叭喊话≥${combo.minMegaphoneUses}次`);
+      }
+      body += ui.view(
+        ui.text(`${seen ? '★ ' : '○ '}${combo.name}${seen ? '（已发现）' : ''}`, width - ui.px(20), {
+          fontSize: ui.px(15),
+          lineHeight: ui.px(22),
+          fontWeight: '800',
+          color: seen ? ink.accent : ink.text,
+        })
+          + ui.text(`配方：${reqParts.join(' + ')}`, width - ui.px(20), {
+            fontSize: ui.px(13),
+            lineHeight: ui.px(19),
+            color: ink.muted,
+            marginTop: ui.px(3),
+          })
+          + ui.text(combo.summary, width - ui.px(20), {
+            fontSize: ui.px(13),
+            lineHeight: ui.px(19),
+            marginTop: ui.px(3),
+          }),
+        {
+          width,
+          padding: ui.px(10),
+          marginBottom: ui.px(10),
+          borderWidth: ui.px(1.5),
+          borderColor: seen ? '#C88A14' : ink.line,
+          borderRadius: ui.px(10),
+          backgroundColor: seen ? '#FFF7D6' : ink.surface,
+        },
+      );
+    }
+
+    body += ui.text(`逆袭称号录：${unlockedTitles.size} / ${snapshot.content.titles.length}`, width, {
+      fontSize: ui.px(16),
+      fontWeight: '800',
+      marginTop: ui.px(8),
+      marginBottom: ui.px(10),
+    });
+
+    for (const title of snapshot.content.titles) {
+      const seen = unlockedTitles.has(title.id);
+      body += ui.view(
+        ui.text(seen ? `《${title.name}》` : `？？？ · ${title.hint}`, width, {
+          fontSize: ui.px(15),
+          lineHeight: ui.px(22),
+          fontWeight: '700',
+          color: seen ? ink.text : ink.muted,
+        })
+          + (seen
+            ? ui.text(title.description, width, {
+                fontSize: ui.px(13),
+                lineHeight: ui.px(19),
+                color: ink.muted,
+                marginTop: ui.px(3),
+              })
+            : ''),
+        {
+          width,
+          paddingBottom: ui.px(10),
+          marginBottom: ui.px(10),
+          borderBottomWidth: 1,
+          borderColor: ink.line,
+        },
+      );
+    }
+    return body;
+  }
+
   private endingBody(ui: Ui, snapshot: SwipeAppSnapshot, width: number): string {
     const ended = snapshot.run?.ended;
     if (!ended) return '';
     const relicMap = new Map(snapshot.content.relics.map((item) => [item.id, item.name]));
+    const comboMap = new Map(snapshot.content.combos.map((item) => [item.id, item.name]));
     const relicText = ended.relicIds.length
       ? ended.relicIds.map((id) => relicMap.get(id) ?? id).join(' + ')
       : '仅靠大喇叭';
+    const comboRow = ended.activeCombos.length > 0
+      ? this.summaryRow(
+          ui,
+          '激活羁绊',
+          ended.activeCombos.map((id) => comboMap.get(id) ?? id).join(' · '),
+          width,
+        )
+      : '';
+    const newTitleSet = new Set(ended.newTitleIds);
+    const titleRow = ended.earnedTitles.length > 0
+      ? this.summaryRow(
+          ui,
+          '本局称号',
+          ended.earnedTitles
+            .map((t) => `${newTitleSet.has(t.id) ? '【新】' : ''}《${t.name}》`)
+            .join(' '),
+          width,
+        )
+      : '';
 
     return (
       ui.text(ended.deathName + (ended.isNewDeath ? ' · 新解锁图鉴！' : ''), width, {
@@ -942,6 +1287,8 @@ export class SwipeViewBuilder {
       + this.summaryRow(ui, '开局身份', ended.identityTitle, width)
       + this.summaryRow(ui, '存活进度', `第 ${ended.turnsSurvived} 幕（${ended.finalYear} 年）`, width)
       + this.summaryRow(ui, '携带奇物', `大喇叭 + ${relicText}`, width)
+      + comboRow
+      + titleRow
       + this.summaryRow(ui, '获得声望', `+${ended.reputationEarned}`, width)
       + this.summaryRow(
         ui,

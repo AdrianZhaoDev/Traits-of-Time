@@ -245,6 +245,14 @@ export class SwipeRenderer {
         this.audio.playCue('item');
         this.effects.play('gold', { x: 375, y: 170 });
         break;
+      case 'combo_activated':
+        this.audio.playCue('achievement');
+        this.effects.play('gold', center);
+        break;
+      case 'relic_unlocked':
+        this.audio.playCue('item');
+        this.effects.play('gold', { x: 375, y: 260 });
+        break;
       case 'megaphone_activated':
         this.audio.playCue('achievement');
         this.effects.play('gold', { x: 140, y: 185 });

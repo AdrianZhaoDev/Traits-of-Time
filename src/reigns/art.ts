@@ -105,6 +105,9 @@ function drawPortrait(ctx: CanvasRenderingContext2D, key: string): void {
     : key === 'merchant' || key === 'clerk' ? ink.sun
     : key === 'bandit' ? '#584B49'
     : key === 'taoist' ? '#6D597A'
+    : key === 'scholar' ? '#4F6D7A'
+    : key === 'craftsman' ? PALETTE.wood
+    : key === 'beggar' ? '#9B8F7E'
     : PALETTE.robeSlate;
 
   ctx.fillStyle = robeColor;
@@ -293,6 +296,80 @@ function drawPortrait(ctx: CanvasRenderingContext2D, key: string): void {
     ctx.moveTo(88, 109);
     ctx.quadraticCurveTo(100, 118, 112, 109);
     ctx.stroke();
+  } else if (key === 'scholar') {
+    // Square Confucian scholar cap (方巾) + spectacles
+    ctx.fillStyle = ink.text;
+    roundedRectPath(ctx, 68, 42, 64, 24, 5);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = ink.sunSoft;
+    ctx.fillRect(68, 60, 64, 6);
+    ctx.strokeStyle = ink.text;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(87, 92, 9, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(113, 92, 9, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(96, 92);
+    ctx.lineTo(104, 92);
+    ctx.stroke();
+    ctx.fillStyle = ink.text;
+    ctx.beginPath();
+    ctx.arc(87, 92, 2.8, 0, Math.PI * 2);
+    ctx.arc(113, 92, 2.8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(90, 110);
+    ctx.quadraticCurveTo(100, 115, 110, 110);
+    ctx.stroke();
+  } else if (key === 'craftsman') {
+    // Cloth headband + determined brow + pencil/ruler behind ear
+    ctx.fillStyle = ink.text;
+    ctx.beginPath();
+    ctx.arc(100, 66, 35, Math.PI, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = ink.sun;
+    roundedRectPath(ctx, 64, 58, 72, 12, 4);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = ink.text;
+    ctx.beginPath();
+    ctx.arc(88, 92, 3.8, 0, Math.PI * 2);
+    ctx.arc(112, 92, 3.8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(80, 82);
+    ctx.lineTo(95, 84);
+    ctx.moveTo(120, 82);
+    ctx.lineTo(105, 84);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(100, 106, 9, 0.1 * Math.PI, 0.9 * Math.PI);
+    ctx.stroke();
+  } else if (key === 'beggar') {
+    // Messy hair tuft + patched grin
+    ctx.fillStyle = ink.text;
+    ctx.beginPath();
+    ctx.arc(100, 68, 35, Math.PI, 0);
+    ctx.lineTo(128, 56);
+    ctx.lineTo(116, 46);
+    ctx.lineTo(100, 54);
+    ctx.lineTo(84, 46);
+    ctx.lineTo(72, 58);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = ink.text;
+    ctx.beginPath();
+    ctx.arc(88, 92, 3.8, 0, Math.PI * 2);
+    ctx.arc(112, 92, 3.8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(100, 104, 11, 0.05 * Math.PI, 0.95 * Math.PI);
+    ctx.stroke();
   } else {
     // Protagonist / default traveler with bright eyes & megaphone aura
     ctx.fillStyle = ink.text;
@@ -413,18 +490,31 @@ export function drawActiveSwipeCard(
   ctx.fill();
 
   // Card body surface
-  const isHighlighted = activeCard.megaphoneActive || activeCard.activeHijack !== null;
-  ctx.fillStyle = activeCard.megaphoneActive ? '#FFF3D6' : activeCard.activeHijack ? ink.sunSoft : ink.surface;
-  ctx.strokeStyle = activeCard.megaphoneActive ? ink.accent : ink.text;
-  ctx.lineWidth = px(activeCard.megaphoneActive ? 3 : 2.5);
+  const isGolden = activeCard.isGolden || Boolean(activeCard.card.isGolden);
+  const isHighlighted = activeCard.megaphoneActive || activeCard.activeHijack !== null || isGolden;
+  ctx.fillStyle = activeCard.megaphoneActive
+    ? '#FFF3D6'
+    : isGolden
+      ? '#FFF7D6'
+      : activeCard.activeHijack
+        ? ink.sunSoft
+        : ink.surface;
+  ctx.strokeStyle = activeCard.megaphoneActive ? ink.accent : isGolden ? '#C88A14' : ink.text;
+  ctx.lineWidth = px(activeCard.megaphoneActive || isGolden ? 3 : 2.5);
   roundedRectPath(ctx, 0, 0, cardW, cardH, radius);
   ctx.fill();
   ctx.stroke();
+  if (isGolden && !activeCard.megaphoneActive) {
+    ctx.strokeStyle = ink.sun;
+    ctx.lineWidth = px(2);
+    roundedRectPath(ctx, px(4), px(4), cardW - px(8), cardH - px(8), Math.max(4, radius - px(3)));
+    ctx.stroke();
+  }
 
   // Top header pill: speaker + year/boss tag
   const pad = px(14);
   const pillH = px(28);
-  ctx.fillStyle = activeCard.card.isBoss ? ink.accent : ink.sun;
+  ctx.fillStyle = activeCard.card.isBoss ? ink.accent : isGolden ? '#F7C948' : ink.sun;
   ctx.strokeStyle = ink.text;
   ctx.lineWidth = px(1.5);
   roundedRectPath(ctx, pad, pad, cardW - pad * 2, pillH, px(8));
@@ -440,11 +530,18 @@ export function drawActiveSwipeCard(
     : activeCard.card.speakerName;
   ctx.fillText(badgeText, pad + px(10), pad + pillH / 2);
 
-  if (activeCard.megaphoneActive || activeCard.activeHijack) {
+  if (activeCard.megaphoneActive || activeCard.activeHijack || isGolden) {
     ctx.textAlign = 'right';
     ctx.fillStyle = activeCard.card.isBoss ? ink.sun : ink.accent;
     ctx.font = `800 ${px(12)}px ${fonts.title}`;
-    ctx.fillText(activeCard.megaphoneActive ? '📢 大喇叭接管' : '✨ 词条介入', cardW - pad - px(10), pad + pillH / 2);
+    const rightBadge = activeCard.megaphoneActive
+      ? '📢 大喇叭接管'
+      : activeCard.activeHijack
+        ? activeCard.activeHijack.consumesCharge
+          ? `✨ 介入·耗1${activeCard.activeHijack.chargeLabel ?? '次'}`
+          : '✨ 词条介入'
+        : '★ 羁绊金卡';
+    ctx.fillText(rightBadge, cardW - pad - px(10), pad + pillH / 2);
   }
 
   // Portrait area

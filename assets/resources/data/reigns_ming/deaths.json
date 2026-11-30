@@ -1,0 +1,19 @@
+[
+  { "id": "D_PHYSIQUE_MIN", "name": "力竭未归", "epitaph": "总说到了下一站就歇。行囊本可以早点卸下。", "triggerStat": "physique", "triggerEdge": "min" },
+  { "id": "D_PHYSIQUE_MAX", "name": "逞强伤身", "epitaph": "什么活都敢扛，最后这一担也没叫人搭把手。", "triggerStat": "physique", "triggerEdge": "max" },
+  { "id": "D_SILVER_MIN", "name": "家资耗尽", "epitaph": "账上实在没钱了，倒省了一回对账。", "triggerStat": "silver", "triggerEdge": "min" },
+  { "id": "D_SILVER_MAX", "name": "囤银惹祸", "epitaph": "家里换过三道锁，忘了收银时要关窗。", "triggerStat": "silver", "triggerEdge": "max" },
+  { "id": "D_NETWORK_MIN", "name": "孤立无援", "epitaph": "话该说的都写好了，可那封求助信没人送。", "triggerStat": "network", "triggerEdge": "min" },
+  { "id": "D_NETWORK_MAX", "name": "人情累身", "epitaph": "往来帖子摞了三尺高，唯独推辞那封没写出去。", "triggerStat": "network", "triggerEdge": "max" },
+  { "id": "D_AUTHORITY_MIN", "name": "失势受困", "epitaph": "从前喊一声就有人开门，这一回得从头报名字。", "triggerStat": "authority", "triggerEdge": "min" },
+  { "id": "D_AUTHORITY_MAX", "name": "威重遭查", "epitaph": "上回求见还要托人递帖，这回衙门派人来接。", "triggerStat": "authority", "triggerEdge": "max" },
+  { "id": "D_CRISIS", "name": "窄巷塌墙", "epitaph": "接应的人在巷口等你，塌墙把路堵住了。", "triggerEdge": "card" },
+  { "id": "D_EPIDEMIC", "name": "疫病加重", "epitaph": "营里及时请了郎中，你的病还是没能好起来。", "triggerEdge": "card" },
+  { "id": "D_DROWNING", "name": "洪水遇难", "epitaph": "旧堤没撑住，渡船也没来得及靠岸。", "triggerEdge": "card" },
+  { "id": "D_BANDIT", "name": "夜巷遇难", "epitaph": "你独自追进黑巷，巡丁赶到时已经来不及了。", "triggerEdge": "card" },
+  { "id": "D_FREEZING", "name": "严寒遇难", "epitaph": "桥下挡得住风，却没能挡住这一夜的寒气。", "triggerEdge": "card" },
+  { "id": "D_FAM_END_HOUSE_FIRE", "name": "屋中失火", "epitaph": "你回屋拿账本，烟把回院子的路堵住了。", "triggerEdge": "card" },
+  { "id": "D_MOD_CORN_HUNGER", "name": "没等到收成", "epitaph": "你给来年留足了种，没能等到新粮下锅。", "triggerEdge": "card" },
+  { "id": "D_MOD_FLASHLIGHT_MISSTEP", "name": "夜路落沟", "epitaph": "黑里看不清沟沿，等到有人路过已是天亮。", "triggerEdge": "card" },
+  { "id": "D_VICTORY_1645", "name": "把日子过下去", "epitaph": "总算把这群人送到了岸上。船钱等喝完这碗茶再算。", "triggerEdge": "victory" }
+]

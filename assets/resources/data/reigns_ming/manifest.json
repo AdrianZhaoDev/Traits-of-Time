@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "content_id": "reigns_ming",
+  "content_version": "0.1.0-mvp",
+  "total_cards_target": 30,
+  "relic_draft_turns": [6, 14],
+  "boss_schedule": [
+    { "turn": 4, "card_id": "B_1629_LOCKDOWN", "year": 1629, "act": 1 },
+    { "turn": 9, "card_id": "B_1633_DROUGHT_LOCUSTS", "year": 1633, "act": 1 },
+    { "turn": 13, "card_id": "B_1636_CENTRAL_FAMINE", "year": 1636, "act": 2 },
+    { "turn": 18, "card_id": "B_1641_LUOYANG_DISPATCH", "year": 1641, "act": 2 },
+    { "turn": 22, "card_id": "B_1642_YELLOW_RIVER", "year": 1642, "act": 3 },
+    { "turn": 25, "card_id": "B_1643_CAPITAL_EPIDEMIC", "year": 1643, "act": 3 },
+    { "turn": 28, "card_id": "B_1644_CAPITAL_TRANSITION", "year": 1644, "act": 3 },
+    { "turn": 30, "card_id": "B_1645_YANGZHOU_DISPATCH", "year": 1645, "act": 3 }
+  ]
+}

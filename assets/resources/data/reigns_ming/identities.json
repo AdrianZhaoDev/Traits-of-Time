@@ -1,0 +1,35 @@
+[
+  {
+    "id": "ID_SHANBEI_REFUGEE",
+    "name": "陕北流民",
+    "region": "R_SHANBEI",
+    "caste": "C_REFUGEE",
+    "startYear": 1628,
+    "startAge": 18,
+    "title": "认路不认命",
+    "intro": "你跟乡亲离开陕北。大家认得路，只是这回得先找口饭吃。",
+    "initialStats": { "physique": 64, "silver": 35, "network": 60, "authority": 41 }
+  },
+  {
+    "id": "ID_CAPITAL_SOLDIER",
+    "name": "京师军户",
+    "region": "R_CAPITAL",
+    "caste": "C_SOLDIER",
+    "startYear": 1628,
+    "startAge": 22,
+    "title": "听梆子就醒",
+    "intro": "家里轮到你值夜。头一晚还没出门，邻居就托你顺路找鸡。",
+    "initialStats": { "physique": 59, "silver": 41, "network": 40, "authority": 60 }
+  },
+  {
+    "id": "ID_JIANGNAN_GENTRY",
+    "name": "江南子弟",
+    "region": "R_JIANGNAN",
+    "caste": "C_GENTRY",
+    "startYear": 1628,
+    "startAge": 19,
+    "title": "账本接班人",
+    "intro": "长辈让你管家里的两条船。船还没见着，修船账先送来了。",
+    "initialStats": { "physique": 39, "silver": 65, "network": 48, "authority": 48 }
+  }
+]

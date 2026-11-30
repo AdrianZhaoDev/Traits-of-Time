@@ -1,0 +1,42 @@
+{
+  "name": "大喇叭",
+  "initialCharge": 1,
+  "maxCharge": 2,
+  "chargeIntervalCards": 6,
+  "crisisLowThreshold": 15,
+  "crisisHighThreshold": 85,
+  "fallbackTemplates": {
+    "bandit": {
+      "line": "东口亮灯！巡丁都在，别一个人追！",
+      "choice": { "label": "喊巡丁来照应", "delta": { "physique": -3, "network": 7, "authority": -4 }, "resultText": "巡丁应声赶来，巷里的人散开了。" }
+    },
+    "famine": {
+      "line": "先报家里几口人！后排也听得见，不用挤！",
+      "choice": { "label": "隔着人群报数", "delta": { "physique": 6, "silver": -4, "network": 4 }, "resultText": "粮棚听清了各家人数，按份盛粮。" }
+    },
+    "epidemic": {
+      "line": "听得见就别过来，站在门外等郎中！",
+      "choice": { "label": "隔院喊话分流", "delta": { "physique": 8, "network": -3, "authority": 3 }, "resultText": "等诊的人不再挤门，郎中逐个叫人。" }
+    },
+    "night_patrol": {
+      "line": "听见的敲两下梆子！我好认你在哪头。",
+      "choice": { "label": "喊更夫敲梆子", "delta": { "physique": -3, "network": 6, "authority": 4 }, "resultText": "两头都敲了梆子，巡丁循声会合。" }
+    },
+    "craft": {
+      "line": "先别上手！木匠说的是左边那块！",
+      "choice": { "label": "替木匠传个话", "delta": { "physique": -3, "silver": 6, "authority": 3 }, "resultText": "隔壁工位也听清了，省下一轮返工。" }
+    },
+    "official": {
+      "line": "名单从头念！最后一排听得清吗？",
+      "choice": { "label": "大声念清名单", "delta": { "physique": -2, "network": 6, "authority": -5 }, "resultText": "书吏漏了一行，后排的人听出来了。" }
+    },
+    "rumour": {
+      "line": "说是亲眼见的，劳驾出来再说一遍！",
+      "choice": { "label": "喊人当面对质", "delta": { "network": -4, "authority": 7 }, "resultText": "问了三个人，原来都只听过传话。" }
+    }
+  },
+  "defaultFallback": {
+    "line": "都听得见！不必围上来，咱们一个个说。",
+    "choice": { "label": "喊大家挨个说", "delta": { "physique": -3, "network": 5, "authority": -3 }, "resultText": "后排听清了，自己把过道让了出来。" }
+  }
+}

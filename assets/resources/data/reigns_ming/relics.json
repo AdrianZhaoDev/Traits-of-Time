@@ -1,0 +1,39 @@
+[
+  {
+    "id": "CARD_MODERN_CORN",
+    "name": "高产耐旱玉米良种",
+    "rarity": "SSR",
+    "icon": "art/items/corn.png",
+    "summary": "每过五张牌，卖余粮得家资。饥荒牌扣点减半；耐旱也得浇水。",
+    "passiveHooks": {
+      "everyNCards": { "interval": 5, "delta": { "silver": 6 }, "toast": "留足种粮，余下的玉米卖了个好价。" },
+      "guardTag": { "tag": "famine", "scaleNegativeDelta": 0.5 },
+      "hijackWeightMultiplier": 1.8
+    },
+    "unlockCost": 0
+  },
+  {
+    "id": "CARD_MODERN_GLUE",
+    "name": "502强力胶与折叠军刀",
+    "rarity": "R",
+    "icon": "art/items/glue.png",
+    "summary": "工艺牌扣点减半。能补小件，承重的活还得找木匠。",
+    "passiveHooks": {
+      "guardTag": { "tag": "craft", "scaleNegativeDelta": 0.5 },
+      "hijackWeightMultiplier": 1.8
+    },
+    "unlockCost": 0
+  },
+  {
+    "id": "CARD_MODERN_FLASHLIGHT",
+    "name": "手摇发电强光手电",
+    "rarity": "SR",
+    "icon": "art/items/flashlight.png",
+    "summary": "夜巡牌扣点减半。手摇就能照路，看清脚印不等于认出人。",
+    "passiveHooks": {
+      "guardTag": { "tag": "night_patrol", "scaleNegativeDelta": 0.5 },
+      "hijackWeightMultiplier": 1.8
+    },
+    "unlockCost": 0
+  }
+]

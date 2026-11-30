@@ -1,0 +1,503 @@
+[
+  {
+    "id": "B_1629_LOCKDOWN",
+    "act": 1,
+    "isBoss": true,
+    "yearLabel": "1629 · 京师戒严",
+    "tags": ["official"],
+    "speakerName": "守门军士",
+    "portraitKey": "soldier",
+    "prompt": "京师九门戒严。刚搬进院的粮袋把过道堵了，老人出不来。",
+    "left": { "label": "帮着搬开粮袋", "delta": { "physique": -9, "network": 5 }, "resultText": "过道腾出来了，你的肩膀酸了一宿。" },
+    "right": { "label": "掏钱雇人疏通", "delta": { "silver": -10, "authority": 5 }, "resultText": "脚夫把粮码到墙边，这笔工钱你出。" },
+    "megaphoneOverride": {
+      "line": "粮袋靠墙！别再往里送，中间留条道！",
+      "choice": { "label": "用喇叭指挥搬粮", "delta": { "physique": -3, "network": 6, "authority": -2 }, "resultText": "里头也听见了，粮袋挪开，路通了。" }
+    },
+    "weight": 1
+  },
+  {
+    "id": "B_1633_DROUGHT_LOCUSTS",
+    "act": 1,
+    "isBoss": true,
+    "yearLabel": "1633 · 旱蝗",
+    "tags": ["famine"],
+    "speakerName": "粮铺掌柜",
+    "portraitKey": "merchant",
+    "prompt": "北方遭了旱蝗。掌柜把斗往回一拉：照昨天的价，只能买半斗。",
+    "left": { "label": "添钱买足一斗", "delta": { "silver": -12, "physique": 5 }, "resultText": "口粮够了，买盐的钱得另想办法。" },
+    "right": { "label": "找街坊合买杂粮", "delta": { "silver": -5, "network": -6, "authority": 5 }, "resultText": "伙粮凑齐了，大伙让你负责分份。" },
+    "megaphoneOverride": {
+      "line": "卖杂粮的听得见吗？这边十家要凑一车！",
+      "choice": { "label": "隔街喊人拼单", "delta": { "silver": -4, "network": 5, "authority": -3 }, "resultText": "巷尾的车夫接了单，掌柜把斗收了。" }
+    },
+    "weight": 1
+  },
+  {
+    "id": "B_1636_CENTRAL_FAMINE",
+    "act": 2,
+    "isBoss": true,
+    "yearLabel": "1636 · 中原旱荒",
+    "tags": ["famine"],
+    "speakerName": "留种的老农",
+    "portraitKey": "farmer",
+    "prompt": "中原旱荒断了粮路。院里几袋谷子，是留种还是先下锅？",
+    "left": { "label": "挑出好谷留种", "delta": { "physique": -7, "silver": -6, "authority": 5 }, "resultText": "种子挑好了，眼下得去别处买米。" },
+    "right": { "label": "先煮一锅分粮", "delta": { "physique": 5, "silver": -13, "network": 6 }, "resultText": "这顿饭人人有份，来年的种要另买。" },
+    "megaphoneOverride": {
+      "line": "筛种去东院，领口粮去西院！别抬错袋！",
+      "choice": { "label": "喊两队分开干", "delta": { "physique": -2, "silver": -4, "network": 5 }, "resultText": "两边把袋子分清了，种和米都留下一些。" }
+    },
+    "weight": 1
+  },
+  {
+    "id": "B_1641_LUOYANG_DISPATCH",
+    "act": 2,
+    "isBoss": true,
+    "yearLabel": "1641 · 洛阳急报",
+    "tags": ["official", "rumour"],
+    "speakerName": "粮棚书吏",
+    "portraitKey": "clerk",
+    "prompt": "洛阳城破的消息刚贴上墙，围观的人越挤越近，墙头开始掉土。",
+    "left": { "label": "领人绕开旧墙", "delta": { "physique": -8, "network": 6, "authority": -4 }, "resultText": "队伍退开了，书吏抱着名册跟上。" },
+    "right": { "label": "雇人把告示揭下", "delta": { "silver": -10, "authority": 7 }, "resultText": "告示移到广场，墙边总算没人挤了。" },
+    "megaphoneOverride": {
+      "line": "不用挤，我念给后排听！先离墙三步！",
+      "choice": { "label": "站在空地念告示", "delta": { "physique": -4, "network": 8, "authority": -3 }, "resultText": "后排先听清，带着前面的人退开。" }
+    },
+    "weight": 1
+  },
+  {
+    "id": "B_1642_YELLOW_RIVER",
+    "act": 3,
+    "isBoss": true,
+    "yearLabel": "1642 · 黄河决口",
+    "tags": ["flood"],
+    "speakerName": "渡口船夫",
+    "portraitKey": "merchant",
+    "prompt": "黄河决口，开封受灾。眼前的旧堤也快撑不住了，渡船还没靠岸。",
+    "left": { "label": "出钱请船来接", "delta": { "silver": -15, "network": 7 }, "resultText": "船夫多跑了一趟，把人接到高处。" },
+    "right": { "label": "冒险从旧堤过", "delta": { "physique": -16, "silver": 4 }, "resultText": "旧堤塌了，你没能走到对岸。", "deathId": "D_DROWNING" },
+    "megaphoneOverride": {
+      "line": "船别靠旧堤！往东靠石阶，人在这边！",
+      "choice": { "label": "朝渡船喊新泊点", "delta": { "physique": -5, "silver": -5, "network": 8 }, "resultText": "船夫听见了，换了个结实的地方靠岸。" }
+    },
+    "weight": 1
+  },
+  {
+    "id": "B_1643_CAPITAL_EPIDEMIC",
+    "act": 3,
+    "isBoss": true,
+    "yearLabel": "1643 · 京师大疫",
+    "tags": ["epidemic"],
+    "speakerName": "值诊郎中",
+    "portraitKey": "doctor",
+    "prompt": "京师大疫，郎中要分开看诊，可两队人都往同一扇门走。",
+    "left": { "label": "借院子分开候诊", "delta": { "silver": -13, "physique": 4, "network": 5 }, "resultText": "隔壁院子腾出来了，你付了租钱。" },
+    "right": { "label": "去门外挨个引路", "delta": { "physique": -11, "network": -4, "authority": 7 }, "resultText": "队伍分开了，你来回跑到换班。" },
+    "megaphoneOverride": {
+      "line": "来送饭的走东门，等看诊的留在西院！",
+      "choice": { "label": "隔门喊清两条路", "delta": { "physique": 5, "network": -3, "authority": 4 }, "resultText": "郎中分两处叫号，门口不再挤了。" }
+    },
+    "weight": 1
+  },
+  {
+    "id": "B_1644_CAPITAL_TRANSITION",
+    "act": 3,
+    "isBoss": true,
+    "yearLabel": "1644 · 甲申易手",
+    "tags": ["official", "rumour"],
+    "speakerName": "抄告示的书吏",
+    "portraitKey": "clerk",
+    "prompt": "甲申三月，京师易手。新告示贴上街口，头一行就被雨洇了。",
+    "left": { "label": "请书吏重抄一份", "delta": { "silver": -9, "network": 6, "authority": -4 }, "resultText": "大家看清了开市时辰，纸钱你垫。" },
+    "right": { "label": "先关门等准信", "delta": { "silver": -7, "network": -6, "physique": 8 }, "resultText": "你在家歇了半天，错过头一轮开市。" },
+    "megaphoneOverride": {
+      "line": "别照墙上那一行传！我请书吏念底稿。",
+      "choice": { "label": "请书吏照底稿念", "delta": { "network": 7, "authority": -7, "silver": 3 }, "resultText": "街口核对了时辰，商户没白交摊钱。" }
+    },
+    "weight": 1
+  },
+  {
+    "id": "B_1645_YANGZHOU_DISPATCH",
+    "act": 3,
+    "isBoss": true,
+    "yearLabel": "1645 · 扬州急报",
+    "tags": ["official"],
+    "speakerName": "渡口报信人",
+    "portraitKey": "patrol",
+    "prompt": "扬州被围的急报送到渡口。船上还有空位，后队却还没找到岸。",
+    "left": { "label": "付船钱等齐再走", "delta": { "silver": -14, "network": 9, "authority": -3 }, "resultText": "船多等了一刻，后队赶上了。" },
+    "right": { "label": "沿堤走回去接人", "delta": { "physique": -14, "network": -3, "authority": 8 }, "resultText": "你沿堤找到后队，带他们走回渡口。" },
+    "megaphoneOverride": {
+      "line": "往能听见喊声的岸边来！船还没开！",
+      "choice": { "label": "在渡口喊人认路", "delta": { "physique": -6, "network": 8, "authority": -3 }, "resultText": "后队循声找到了渡口，你才放下喇叭。" }
+    },
+    "weight": 1
+  },
+  {
+    "id": "N_CORN_TRIAL",
+    "tags": ["famine"],
+    "speakerName": "试种的老农",
+    "portraitKey": "farmer",
+    "prompt": "老农借到一片试种田。左邻要种半亩，右邻先问谁去挑水。",
+    "left": { "label": "先种半亩看看", "delta": { "physique": -8, "silver": 6 }, "resultText": "苗是出了，你得每天多跑两趟井。" },
+    "right": { "label": "把地先租出去", "delta": { "silver": 8, "network": -5, "authority": -3 }, "resultText": "地租到手，老农只好另找试种田。" },
+    "hijacks": [{
+      "relicId": "CARD_MODERN_CORN", "side": "left", "hintBanner": "拿良种先试一畦",
+      "overrideChoice": { "label": "只试一畦玉米", "delta": { "physique": -4, "silver": 5, "authority": 5 }, "resultText": "苗出得齐，粮商听到消息来问价。", "injectCardIds": ["N_CORN_DEAL"] }
+    }],
+    "weight": 1.2,
+    "cooldownCards": 5
+  },
+  {
+    "id": "N_CORN_WATER",
+    "tags": ["famine", "rumour"],
+    "speakerName": "看田的邻居",
+    "portraitKey": "farmer",
+    "prompt": "两块旱田争用一口井，有人拍胸脯说：耐旱就不用浇。",
+    "left": { "label": "花钱另处买水", "delta": { "silver": -7, "network": 5 }, "resultText": "两边都浇到了，水钱记你头上。" },
+    "right": { "label": "掰开土块给人看", "delta": { "physique": -5, "authority": 6 }, "resultText": "土里干得起灰，两户肯按时轮水。" },
+    "hijacks": [{
+      "relicId": "CARD_MODERN_CORN", "side": "right", "hintBanner": "耐旱得试，不能靠猜",
+      "overrideChoice": { "label": "留两畦比用水量", "delta": { "physique": -4, "network": 7, "authority": 5 }, "resultText": "两畦都要浇，良种那畦确实省水。" }
+    }],
+    "weight": 1.1,
+    "cooldownCards": 5
+  },
+  {
+    "id": "N_CORN_RATION",
+    "tags": ["famine"],
+    "speakerName": "分粮的伙计",
+    "portraitKey": "farmer",
+    "prompt": "灶边放着两袋一模一样的粮，伙计问哪包能下锅。",
+    "left": { "label": "先花钱买现粮", "delta": { "physique": -5, "silver": -4, "authority": 7 }, "resultText": "晚饭赶上了，灶边两袋还得慢慢认。" },
+    "right": { "label": "请邻家借半袋米", "delta": { "network": -6, "physique": 7 }, "resultText": "开得了灶，邻家在门口等还米。" },
+    "hijacks": [{
+      "relicId": "CARD_MODERN_CORN", "side": "left", "hintBanner": "换玉米入锅，别动种粮",
+      "overrideChoice": { "label": "拿余下玉米下锅", "delta": { "silver": -3, "physique": 6, "network": 5 }, "resultText": "晚饭有了，灶边两袋都先封好。" }
+    }],
+    "weight": 1.1,
+    "cooldownCards": 5
+  },
+  {
+    "id": "N_CORN_DEAL",
+    "tags": ["famine"],
+    "speakerName": "来订粮的商人",
+    "portraitKey": "merchant",
+    "prompt": "粮商肯先付订钱，却要你写明：欠收也得照数补粮。",
+    "left": { "label": "签下足额供粮约", "delta": { "silver": 12, "network": -7, "authority": -3 }, "resultText": "你拿到订钱，也接下了补粮的风险。" },
+    "right": { "label": "只卖眼前这批粮", "delta": { "silver": 5, "authority": -4 }, "resultText": "这笔少赚些，不用拿收成作保。" },
+    "hijacks": [{
+      "relicId": "CARD_MODERN_CORN", "side": "right", "hintBanner": "留够自家的种，才谈预订",
+      "overrideChoice": { "label": "按样订少量余粮", "delta": { "silver": 8, "network": 5, "authority": -3 }, "resultText": "粮商尝过玉米，只订了你留种后的余粮。" }
+    }],
+    "weight": 1.1,
+    "cooldownCards": 4
+  },
+  {
+    "id": "N_GLUE_BOOT",
+    "tags": ["craft", "official"],
+    "speakerName": "退堂的知县",
+    "portraitKey": "magistrate",
+    "prompt": "知县的靴底踩上木匠漏胶的垫布，堂上都等着他走第一步。",
+    "left": { "label": "请知县先换鞋", "delta": { "network": 5, "authority": -6 }, "resultText": "借来的布鞋小一码，他坐着散了堂。" },
+    "right": { "label": "花钱请鞋匠来", "delta": { "silver": -6, "authority": 7 }, "resultText": "鞋匠解开垫布，靴底也得顺手换。" },
+    "hijacks": [{
+      "relicId": "CARD_MODERN_GLUE", "side": "right", "hintBanner": "小刀能割布，不必割靴底",
+      "overrideChoice": { "label": "沿鞋边裁垫布", "delta": { "physique": -3, "network": 5, "authority": 6 }, "resultText": "靴底留了一圈布，至少能走回家了。" }
+    }],
+    "weight": 1.2,
+    "cooldownCards": 5
+  },
+  {
+    "id": "N_GLUE_CASE",
+    "tags": ["craft", "rumour"],
+    "speakerName": "古玩摊掌柜",
+    "portraitKey": "merchant",
+    "prompt": "摊主举起捡来的红壳：上好的珊瑚，你看这上头的孔。",
+    "left": { "label": "买下仔细验货", "delta": { "silver": -6, "authority": 4 }, "resultText": "回去一摸不是珊瑚，拿来装针倒合适。" },
+    "right": { "label": "请邻摊辨材质", "delta": { "network": -5, "authority": 6 }, "resultText": "邻摊说是刀壳，摊主问怎么就你话多。" },
+    "hijacks": [{
+      "relicId": "CARD_MODERN_GLUE", "side": "right", "hintBanner": "折叠军刀正好带了个红壳",
+      "overrideChoice": { "label": "亮出刀壳对照", "delta": { "network": 6, "authority": 6, "silver": -3 }, "resultText": "两只壳一比，他改卖针盒，你买了一个。" }
+    }],
+    "weight": 1.2,
+    "cooldownCards": 5
+  },
+  {
+    "id": "N_GLUE_CICADA",
+    "tags": ["craft"],
+    "speakerName": "看热闹的孩子",
+    "portraitKey": "kid",
+    "prompt": "木匠垫板上的残胶粘住了蝉。蝉没吭声，围着它的孩子全在叫。",
+    "left": { "label": "请木匠来清胶", "delta": { "silver": -5, "network": 6 }, "resultText": "蝉先走了，木匠把清胶算成一单。" },
+    "right": { "label": "停工等木匠来", "delta": { "physique": 5, "silver": -5, "authority": -4 }, "resultText": "孩子守着蝉，这一单没来得及交。" },
+    "hijacks": [{
+      "relicId": "CARD_MODERN_GLUE", "side": "left", "hintBanner": "别扯蝉腿，托起下面的胶皮",
+      "overrideChoice": { "label": "垫薄片托起蝉", "delta": { "physique": -3, "network": 7, "authority": 3 }, "resultText": "蝉从薄片上爬走，孩子们总算散了。" }
+    }],
+    "weight": 1.1,
+    "cooldownCards": 5
+  },
+  {
+    "id": "N_GLUE_VASE",
+    "tags": ["craft"],
+    "speakerName": "瓷铺店主",
+    "portraitKey": "merchant",
+    "prompt": "摆件花瓶磕成三瓣。店主捧着碎片问，补完还能插鲜花吗？",
+    "left": { "label": "托窑匠再烧一只", "delta": { "silver": -8, "network": 7 }, "resultText": "新瓶没问题，就是工钱也得重交。" },
+    "right": { "label": "劝店家分开卖", "delta": { "silver": 4, "authority": -4 }, "resultText": "碎瓷卖给了镶花坛的人，价钱少了一半。" },
+    "hijacks": [{
+      "relicId": "CARD_MODERN_GLUE", "side": "left", "hintBanner": "胶能补成摆件，别盛水",
+      "overrideChoice": { "label": "粘好只作摆件", "delta": { "physique": -3, "silver": 6, "authority": 5 }, "resultText": "你给补好的花瓶插了几枝干花。" }
+    }],
+    "weight": 1.1,
+    "cooldownCards": 5
+  },
+  {
+    "id": "N_FLASH_CHICKEN",
+    "tags": ["night_patrol"],
+    "speakerName": "查脚印的巡丁",
+    "portraitKey": "patrol",
+    "prompt": "巡丁指着泥里那排印子：昨晚偷米的人，怎么穿三趾的鞋？",
+    "left": { "label": "蹲下比比形状", "delta": { "physique": -4, "authority": 6 }, "resultText": "你比了半天，隔壁牵来一只鸡。" },
+    "right": { "label": "挨家打听失物", "delta": { "network": -6, "authority": 5 }, "resultText": "失物都记下了，脚印还不能作证。" },
+    "hijacks": [{
+      "relicId": "CARD_MODERN_FLASHLIGHT", "side": "left", "hintBanner": "斜着照，浅鞋印也能看清",
+      "overrideChoice": { "label": "斜照两排印子", "delta": { "physique": -2, "network": 6, "authority": 6 }, "resultText": "鸡爪旁还有鞋印，巡丁描下来留存。" }
+    }],
+    "weight": 1.2,
+    "cooldownCards": 5
+  },
+  {
+    "id": "N_FLASH_CHASE",
+    "tags": ["bandit", "night_patrol"],
+    "speakerName": "巡夜班头",
+    "portraitKey": "patrol",
+    "prompt": "有人抢灯跑进黑巷。班头喊你别跟，那头可能有人接应。",
+    "left": { "label": "叫齐巡丁再跟", "delta": { "physique": -7, "network": 7, "authority": 3 }, "resultText": "人没追上，巡丁在巷口找回了灯。" },
+    "right": { "label": "冒险独闯黑巷", "delta": { "physique": -15 }, "resultText": "巷里有同伙，你没能退出来。", "deathId": "D_BANDIT" },
+    "hijacks": [{
+      "relicId": "CARD_MODERN_FLASHLIGHT", "side": "left", "hintBanner": "先照清岔路，再跟巡丁走",
+      "overrideChoice": { "label": "打光领队守巷口", "delta": { "physique": -4, "network": 7, "authority": 7 }, "resultText": "你照亮岔路，巡丁守住了两处出口。" }
+    }],
+    "weight": 0.9,
+    "maxPerRun": 1
+  },
+  {
+    "id": "N_FLASH_DITCH",
+    "tags": ["night_patrol"],
+    "speakerName": "夜路上的邻居",
+    "portraitKey": "farmer",
+    "prompt": "近路被深沟截断了，松土一直往下掉。绕行得多走半里。",
+    "left": { "label": "绕远路回家", "delta": { "physique": -8, "network": 5 }, "resultText": "你带邻居绕开了沟，回家已过了饭点。" },
+    "right": { "label": "摸黑跳过深沟", "delta": { "physique": -16 }, "resultText": "脚下的土崩了，你没跳到对岸。", "deathId": "D_MOD_FLASHLIGHT_MISSTEP" },
+    "hijacks": [{
+      "relicId": "CARD_MODERN_FLASHLIGHT", "side": "right", "hintBanner": "没必要跳，照清沟底再绕",
+      "overrideChoice": { "label": "照沟找最近的桥", "delta": { "physique": -3, "network": 7, "authority": 4 }, "resultText": "手电照出一段石栏，你领人从桥上过。" }
+    }],
+    "weight": 1,
+    "maxPerRun": 1
+  },
+  {
+    "id": "N_FLASH_LAMP",
+    "tags": ["night_patrol"],
+    "speakerName": "看灯的更夫",
+    "portraitKey": "patrol",
+    "prompt": "巡夜三家都说油灯该别人出，巷口只剩半截灯芯。",
+    "left": { "label": "自掏一晚灯油钱", "delta": { "silver": -7, "network": 4, "authority": 4 }, "resultText": "巷里亮了，灯油明晚还得再买。" },
+    "right": { "label": "请各家轮流点灯", "delta": { "network": -6, "authority": 6 }, "resultText": "各家排好班，头一家还得你去催。" },
+    "hijacks": [{
+      "relicId": "CARD_MODERN_FLASHLIGHT", "side": "left", "hintBanner": "摇累了，让更夫接一把",
+      "overrideChoice": { "label": "轮着摇灯照路", "delta": { "physique": -4, "network": 7, "authority": 5 }, "resultText": "你俩轮流摇到收摊，今晚没买灯油。" }
+    }],
+    "weight": 1.1,
+    "cooldownCards": 5
+  },
+  {
+    "id": "N_BOWL_PORRIDGE",
+    "tags": ["famine"],
+    "speakerName": "掌勺的伙计",
+    "portraitKey": "merchant",
+    "prompt": "你端着缺角的陶碗领粥。掌勺的凑近一瞧：这碗还是漏斗？",
+    "left": { "label": "斜着碗接热粥", "delta": { "physique": 8, "authority": -4 }, "resultText": "碗一斜，粥没漏。排后头的人全学会了。" },
+    "right": { "label": "押钱换一只碗", "delta": { "silver": -6, "physique": 5, "network": 4 }, "resultText": "伙计给你换了满碗，还认下这笔押钱。" },
+    "weight": 1.2,
+    "cooldownCards": 4
+  },
+  {
+    "id": "N_CAMP_EPIDEMIC",
+    "tags": ["epidemic"],
+    "speakerName": "营中值诊郎中",
+    "portraitKey": "doctor",
+    "prompt": "营里好几人发热。你也烧起来了，偏巧今天轮到你站岗。",
+    "left": { "label": "报病请人替岗", "delta": { "physique": 9, "network": -6, "authority": -4 }, "resultText": "同袍接了岗，你留营诊治。" },
+    "right": { "label": "冒险瞒病上岗", "delta": { "physique": -15, "authority": 5 }, "resultText": "散岗前你的病情已恶化，当晚没能撑住。", "deathId": "D_EPIDEMIC" },
+    "megaphoneOverride": {
+      "line": "东岗找人替班！我发着烧，就不挨个去问了！",
+      "choice": { "label": "隔空喊一声替岗", "delta": { "physique": 7, "network": -3, "authority": 4 }, "resultText": "隔营有人应了声，郎中催你先坐下。" }
+    },
+    "weight": 0.8,
+    "maxPerRun": 1
+  },
+  {
+    "id": "N_WINTER_BRIDGE",
+    "tags": ["travel"],
+    "speakerName": "客栈伙计",
+    "portraitKey": "merchant",
+    "prompt": "这夜冷得水盆结冰。客栈只剩柴棚能睡，要收一份房钱。",
+    "left": { "label": "付钱住进柴棚", "delta": { "silver": -10, "physique": 6 }, "resultText": "位置偏了点，好歹有墙挡风。" },
+    "right": { "label": "冒寒去桥下睡", "delta": { "silver": 5, "physique": -17 }, "resultText": "桥下只挡了风，你没能熬过寒夜。", "deathId": "D_FREEZING" },
+    "weight": 0.7,
+    "maxPerRun": 1
+  },
+  {
+    "id": "N_INN_FIRE",
+    "tags": ["fire"],
+    "speakerName": "客栈账房",
+    "portraitKey": "clerk",
+    "prompt": "客栈后屋起了火。人都退到院外，你的账本还在烟里。",
+    "left": { "label": "退到空地弃账本", "delta": { "silver": -9, "network": 6, "authority": -3 }, "resultText": "伙计记得几笔大账，帮你补了下来。" },
+    "right": { "label": "冒险回屋取账本", "delta": { "physique": -17 }, "resultText": "烟堵住了门，你没能回到院外。", "deathId": "D_FAM_END_HOUSE_FIRE" },
+    "megaphoneOverride": {
+      "line": "都别回屋！账在谁手里办的，来院外对！",
+      "choice": { "label": "喊账主到院外", "delta": { "physique": -3, "silver": -4, "network": 7 }, "resultText": "账主认回了几笔旧账，没人再往屋里去。" }
+    },
+    "weight": 0.7,
+    "maxPerRun": 1
+  },
+  {
+    "id": "N_SEED_OR_SUPPER",
+    "tags": ["famine"],
+    "speakerName": "种子摊主",
+    "portraitKey": "farmer",
+    "prompt": "米袋见底，种子摊肯用最后一顿口粮换良种。收成还得等几个月。",
+    "left": { "label": "先赊几天口粮", "delta": { "physique": 8, "silver": -4, "network": -7 }, "resultText": "米铺答应赊粮，给你记了欠条。" },
+    "right": { "label": "拿仅剩口粮换种", "delta": { "silver": 5, "physique": -15 }, "resultText": "种子留下了，你没等到收成。", "deathId": "D_MOD_CORN_HUNGER" },
+    "condition": { "op": "compare", "field": "silver", "comparator": "lte", "value": 28 },
+    "weight": 1.1,
+    "maxPerRun": 1
+  },
+  {
+    "id": "N_CRUMBLING_WALL",
+    "tags": ["travel"],
+    "speakerName": "赶路的脚夫",
+    "portraitKey": "protagonist",
+    "prompt": "旧墙已经裂开，穿过墙边窄巷能抄近路。有人在远处催你。",
+    "left": { "label": "带人绕过旧墙", "delta": { "physique": -7, "silver": -4, "network": 8 }, "resultText": "你们多走一段，错过了顺路的车。" },
+    "right": { "label": "赌旧墙暂时不倒", "delta": { "physique": -16 }, "resultText": "墙塌时你还在巷里，没能绕出去。", "deathId": "D_CRISIS" },
+    "weight": 0.7,
+    "maxPerRun": 1
+  },
+  {
+    "id": "N_WELL_ROPE",
+    "tags": ["craft"],
+    "speakerName": "提桶的木匠",
+    "portraitKey": "farmer",
+    "prompt": "井绳快磨断了，木匠说他有新绳，只欠一顿午饭。",
+    "left": { "label": "请木匠吃顿饭", "delta": { "silver": -6, "network": 7 }, "resultText": "饭还没凉，他就把井绳换上了。" },
+    "right": { "label": "自己另外提水", "delta": { "physique": -6, "silver": 5, "authority": -3 }, "resultText": "你从邻巷挑了两桶，井绳还在等人换。" },
+    "weight": 1.1,
+    "cooldownCards": 4
+  },
+  {
+    "id": "N_LEDGER_DUCK",
+    "tags": ["official"],
+    "speakerName": "记账的书吏",
+    "portraitKey": "clerk",
+    "prompt": "交接簿写着三只活鸭。棚里蹲着四只，还有一只正往外走。",
+    "left": { "label": "先把鸭子赶回来", "delta": { "physique": -6, "authority": 8 }, "resultText": "第五只追回来了，书吏当面改了数。" },
+    "right": { "label": "请各家认自家鸭", "delta": { "network": -5, "silver": 6 }, "resultText": "两只邻家的领走了，省下两份饲料钱。" },
+    "weight": 1.2,
+    "cooldownCards": 4
+  },
+  {
+    "id": "N_FERRY_GOOSE",
+    "tags": ["market"],
+    "speakerName": "摇船的艄公",
+    "portraitKey": "merchant",
+    "prompt": "艄公给大鹅也算了船钱：它要是肯站着，我就少收一份。",
+    "left": { "label": "给鹅买个座位", "delta": { "silver": -5, "physique": 7 }, "resultText": "鹅坐得安稳，你的袖子也没被叼住。" },
+    "right": { "label": "抱着鹅站一路", "delta": { "physique": -5, "silver": 7 }, "resultText": "船钱省下来了，你的袖子没省下来。" },
+    "weight": 1.1,
+    "cooldownCards": 4
+  },
+  {
+    "id": "N_ALLEY_PUDDLE",
+    "tags": ["craft"],
+    "speakerName": "隔壁婶子",
+    "portraitKey": "protagonist",
+    "prompt": "雨后巷口积了水。隔壁想借块门板垫脚，问谁家能先拆门。",
+    "left": { "label": "借出自家的门板", "delta": { "physique": -5, "network": 8, "authority": -3 }, "resultText": "巷子能走了，你得在没门的屋口守着。" },
+    "right": { "label": "凑钱铺几块砖", "delta": { "silver": -7, "authority": 6 }, "resultText": "雨停了，砖也铺齐了，明天还能用。" },
+    "weight": 1.1,
+    "cooldownCards": 4
+  },
+  {
+    "id": "N_BORROWED_STOOL",
+    "tags": ["market"],
+    "speakerName": "茶摊老板",
+    "portraitKey": "merchant",
+    "prompt": "茶摊借来六根凳腿，只有一块凳面。老板问今天怎么开张。",
+    "left": { "label": "借出自家板凳", "delta": { "network": 8, "silver": -5 }, "resultText": "茶客坐下了，你家的桌边空了两位。" },
+    "right": { "label": "改卖站着喝的茶", "delta": { "silver": 8, "network": -6 }, "resultText": "赶路的人肯买，想聊天的换了摊。" },
+    "weight": 1.1,
+    "cooldownCards": 4
+  },
+  {
+    "id": "N_MARKET_RUMOUR",
+    "tags": ["rumour"],
+    "speakerName": "传消息的货郎",
+    "portraitKey": "merchant",
+    "prompt": "货郎说城里明天不许卖盐。问他谁说的，他指了两个方向。",
+    "left": { "label": "去街口核实消息", "delta": { "physique": -6, "authority": 8 }, "resultText": "告示写的是修路，偏偏货郎只听了半句。" },
+    "right": { "label": "趁早买一袋备着", "delta": { "silver": -7, "physique": 6 }, "resultText": "没人禁盐，你倒省了几回买盐的腿脚。" },
+    "weight": 1.1,
+    "cooldownCards": 4
+  },
+  {
+    "id": "N_DISPUTED_SCALE",
+    "tags": ["craft", "official"],
+    "speakerName": "集市称重人",
+    "portraitKey": "clerk",
+    "prompt": "同一筐菜在南摊八斤、北摊九斤，两家都请你评理。",
+    "left": { "label": "借把公秤复称", "delta": { "network": -5, "authority": 8 }, "resultText": "连筐重都算清了，少称的那家不乐意。" },
+    "right": { "label": "补差价买下菜", "delta": { "silver": -7, "physique": 8 }, "resultText": "两摊不争了，你这几顿就吃这筐菜。" },
+    "weight": 1.1,
+    "cooldownCards": 4
+  },
+  {
+    "id": "N_UMBRELLA_STALL",
+    "tags": ["market"],
+    "speakerName": "摆伞摊的人",
+    "portraitKey": "merchant",
+    "prompt": "眼看要下雨，伞摊剩三把伞：两把漏，一把是老板自己的。",
+    "left": { "label": "买漏伞补了用", "delta": { "silver": -5, "physique": 6 }, "resultText": "补完发现只有半边漏，换个方向撑。" },
+    "right": { "label": "花力气搬摊换伞", "delta": { "physique": -8, "network": 7, "silver": 3 }, "resultText": "摊子进了棚，老板把伞借你用一晚。" },
+    "weight": 1.1,
+    "cooldownCards": 4
+  },
+  {
+    "id": "N_PUBLIC_NOTICE",
+    "tags": ["official", "rumour"],
+    "speakerName": "街口抄书人",
+    "portraitKey": "clerk",
+    "prompt": "告示说米铺从东门搬到西门。头一拨人只看见了个门字。",
+    "left": { "label": "抄一张指路牌", "delta": { "silver": -5, "network": 5, "authority": 4 }, "resultText": "西边的米铺终于开张，你搭进去半张纸。" },
+    "right": { "label": "一路把人领过去", "delta": { "physique": -8, "network": 8 }, "resultText": "买米的都到了，最累的是没买米的你。" },
+    "weight": 1.2,
+    "cooldownCards": 4
+  },
+  {
+    "id": "N_MILL_QUEUE",
+    "tags": ["famine"],
+    "speakerName": "磨坊长工",
+    "portraitKey": "farmer",
+    "prompt": "磨房的驴撂挑子了。磨坊长工说，想赶上做晚饭就得自己推磨。",
+    "left": { "label": "自己去推石磨", "delta": { "physique": -8, "silver": 6, "network": 4 }, "resultText": "替邻居也磨了一袋，他给你加了工钱。" },
+    "right": { "label": "另花钱买现成面", "delta": { "silver": -7, "physique": 8 }, "resultText": "晚饭做上了，原来那袋粮还没磨。" },
+    "weight": 1.2,
+    "cooldownCards": 4
+  }
+]

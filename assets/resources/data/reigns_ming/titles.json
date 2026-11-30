@@ -1,0 +1,117 @@
+[
+  {
+    "id": "T_COMBO_IRON_ABACUS", "name": "大明第一铁算盘", "category": "combo",
+    "description": "算得清数字，也肯打开粮袋逐个核对。",
+    "hint": "同局拿到计算器和旧蒙书与小杆秤。", "comboId": "COMBO_IRON_ABACUS"
+  },
+  {
+    "id": "T_COMBO_FIELD_DOCTOR", "name": "乱世济民神医", "category": "combo",
+    "description": "诊台还摆得住，照看病人的也有热饭吃。",
+    "hint": "同局拿到抗生素与防疫手册和防风打火机。", "comboId": "COMBO_FIELD_DOCTOR"
+  },
+  {
+    "id": "T_COMBO_MASTER_CRAFTER", "name": "神机营巧匠头", "category": "combo",
+    "description": "先照清裂缝，再动手修，不拿承重件凑合。",
+    "hint": "同局拿到强力胶和手摇手电。", "comboId": "COMBO_MASTER_CRAFTER"
+  },
+  {
+    "id": "T_COMBO_FAMINE_SAINT", "name": "天下第一义民", "category": "combo",
+    "description": "一只缺角的碗，也能给粥棚做准绳。",
+    "hint": "同局拿到玉米良种和粗陶乞食破碗。", "comboId": "COMBO_FAMINE_SAINT"
+  },
+  {
+    "id": "T_COMBO_STREET_STAR", "name": "明末第一名嘴", "category": "combo",
+    "description": "大家肯停下来听，不只是因为你喊得响。",
+    "hint": "同局拿到粗陶乞食破碗或计算器，并用大喇叭选项一次。", "comboId": "COMBO_STREET_STAR"
+  },
+  {
+    "id": "T_WIN_SHANBEI", "name": "陕北有归处", "category": "victory",
+    "description": "出发时只想找口饭，后来总算能歇下脚。",
+    "hint": "以陕北流民身份通关。", "requireVictory": true,
+    "condition": { "op": "is", "field": "identity", "value": "ID_SHANBEI_REFUGEE" }
+  },
+  {
+    "id": "T_WIN_CAPITAL", "name": "京师老值夜", "category": "victory",
+    "description": "值过最难的几班岗，这回该回去歇歇了。",
+    "hint": "以京师军户身份通关。", "requireVictory": true,
+    "condition": { "op": "is", "field": "identity", "value": "ID_CAPITAL_SOLDIER" }
+  },
+  {
+    "id": "T_WIN_JIANGNAN", "name": "江南有船靠岸", "category": "victory",
+    "description": "接过修船账的人，最后也见到了船靠岸。",
+    "hint": "以江南子弟身份通关。", "requireVictory": true,
+    "condition": { "op": "is", "field": "identity", "value": "ID_JIANGNAN_GENTRY" }
+  },
+  {
+    "id": "T_WIN_1645", "name": "走到了这一年", "category": "victory",
+    "description": "最后一趟船到了，岸上的茶还热着。",
+    "hint": "撑过1645年的最后一张牌。", "requireVictory": true
+  },
+  {
+    "id": "T_SURVIVE_TWENTY", "name": "再走一幕", "category": "milestone",
+    "description": "过完前二十幕，后头还有路要走。",
+    "hint": "一局里打到第21张牌。", "minTurns": 21
+  },
+  {
+    "id": "T_HEARD_FOUR_TIMES", "name": "后排都听见了", "category": "milestone",
+    "description": "喊几回不是本事，挑对时候才是。",
+    "hint": "一局里使用大喇叭选项至少4次。", "minMegaphoneUses": 4
+  },
+  {
+    "id": "T_STEADY_AUTHORITY", "name": "官威刚刚好", "category": "milestone",
+    "description": "有事能说上话，没事也不必处处做主。",
+    "hint": "通关时官威在40至60之间，含两端。", "requireVictory": true,
+    "condition": { "op": "all", "conditions": [
+      { "op": "compare", "field": "authority", "comparator": "gte", "value": 40 },
+      { "op": "compare", "field": "authority", "comparator": "lte", "value": 60 }
+    ] }
+  },
+  {
+    "id": "T_WIN_CORN", "name": "留种到明年", "category": "relic",
+    "description": "眼前的饭要吃，来年的种也要留。",
+    "hint": "带着玉米良种通关。", "requireVictory": true,
+    "condition": { "op": "has", "collection": "relics", "id": "CARD_MODERN_CORN" }
+  },
+  {
+    "id": "T_WIN_GLUE", "name": "补小件的行家", "category": "relic",
+    "description": "知道什么可以修，也知道什么时候该换。",
+    "hint": "带着强力胶与折叠军刀通关。", "requireVictory": true,
+    "condition": { "op": "has", "collection": "relics", "id": "CARD_MODERN_GLUE" }
+  },
+  {
+    "id": "T_WIN_FLASHLIGHT", "name": "暗处有灯", "category": "relic",
+    "description": "夜路看不清，就先把脚下照清再走。",
+    "hint": "带着手摇手电通关。", "requireVictory": true,
+    "condition": { "op": "has", "collection": "relics", "id": "CARD_MODERN_FLASHLIGHT" }
+  },
+  {
+    "id": "T_WIN_BOWL", "name": "破碗不换", "category": "relic",
+    "description": "碗沿缺了一角，照样端得到家。",
+    "hint": "带着粗陶乞食破碗通关。", "requireVictory": true,
+    "condition": { "op": "has", "collection": "relics", "id": "CARD_NATIVE_BOWL" }
+  },
+  {
+    "id": "T_WIN_CALCULATOR", "name": "算过还要复核", "category": "relic",
+    "description": "从头到尾把账算清，比算得快更难。",
+    "hint": "带着计算器通关。", "requireVictory": true,
+    "condition": { "op": "has", "collection": "relics", "id": "CARD_MODERN_CALCULATOR" }
+  },
+  {
+    "id": "T_WIN_ANTIBIOTIC", "name": "药舍还有灯", "category": "relic",
+    "description": "药能带在身上，拿不准的还是要问郎中。",
+    "hint": "带着抗生素与防疫手册通关。", "requireVictory": true,
+    "condition": { "op": "has", "collection": "relics", "id": "CARD_MODERN_ANTIBIOTIC" }
+  },
+  {
+    "id": "T_WIN_LIGHTER", "name": "风雨中没断火", "category": "relic",
+    "description": "再急也不用湿柴硬烧，留份干柴到下次。",
+    "hint": "带着防风打火机与醒脑油通关。", "requireVictory": true,
+    "condition": { "op": "has", "collection": "relics", "id": "CARD_MODERN_LIGHTER" }
+  },
+  {
+    "id": "T_WIN_BOOK", "name": "读书也识秤", "category": "relic",
+    "description": "告示看得懂，菜也能买足斤两。",
+    "hint": "带着旧蒙书与小杆秤通关。", "requireVictory": true,
+    "condition": { "op": "has", "collection": "relics", "id": "CARD_NATIVE_BOOK" }
+  }
+]

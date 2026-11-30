@@ -3,7 +3,7 @@ import { validateReignsContent } from '../src/reigns/validator.ts';
 
 try {
   const directory = new URL('../assets/resources/data/reigns_ming/', import.meta.url);
-  const keys = ['manifest', 'identities', 'relics', 'deaths', 'megaphone', 'cards'];
+  const keys = ['manifest', 'identities', 'relics', 'combos', 'titles', 'deaths', 'megaphone', 'cards'];
   const bundle = Object.fromEntries(await Promise.all(keys.map(async key => {
     const filename = `${key}.json`;
     const text = await readFile(new URL(filename, directory), 'utf8');
@@ -17,9 +17,13 @@ try {
   for (const issue of issues) console.error(JSON.stringify(issue));
   const counts = ok ? {
     cards: bundle.cards.length,
+    goldenCards: bundle.cards.filter(card => card.isGolden === true).length,
     bosses: bundle.manifest.boss_schedule.length,
     deaths: bundle.deaths.length,
+    realDeaths: bundle.deaths.filter(death => death.triggerEdge !== 'victory').length,
     relics: bundle.relics.length,
+    combos: bundle.combos.length,
+    titles: bundle.titles.length,
     identities: bundle.identities.length,
     hijacks: bundle.cards.reduce((count, card) => count + (card.hijacks?.length ?? 0), 0),
     megaphoneOverrides: bundle.cards.filter(card => card.megaphoneOverride !== undefined).length,

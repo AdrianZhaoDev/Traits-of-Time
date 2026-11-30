@@ -1,0 +1,52 @@
+[
+  {
+    "id": "COMBO_IRON_ABACUS",
+    "name": "算盘鬼见愁",
+    "summary": "秤上有数，账上也有数。查账牌的加点再乘1.25，接着去粮仓对两本账。",
+    "requireRelics": ["CARD_MODERN_CALCULATOR", "CARD_NATIVE_BOOK"],
+    "injectCardIds": ["G_IRON_ABACUS_CHECK", "G_IRON_ABACUS_REFUND"],
+    "titleId": "T_COMBO_IRON_ABACUS",
+    "effects": { "boostTags": [{ "tag": "accounting", "scalePositiveDelta": 1.25 }] }
+  },
+  {
+    "id": "COMBO_FIELD_DOCTOR",
+    "name": "战地华佗",
+    "summary": "腾院看诊，再给病人送热饭。多备1份药片，疫病牌不再扣点，但危险选择依然可能出事。",
+    "requireRelics": ["CARD_MODERN_ANTIBIOTIC", "CARD_MODERN_LIGHTER"],
+    "injectCardIds": ["G_FIELD_DOCTOR_TRIAGE", "G_FIELD_DOCTOR_KITCHEN"],
+    "titleId": "T_COMBO_FIELD_DOCTOR",
+    "effects": {
+      "bonusRelicCharges": { "CARD_MODERN_ANTIBIOTIC": 1 },
+      "guardTags": [{ "tag": "epidemic", "scaleNegativeDelta": 0 }]
+    }
+  },
+  {
+    "id": "COMBO_MASTER_CRAFTER",
+    "name": "百工巧匠",
+    "summary": "一人照亮，一人动手。工艺牌的扣点再乘0.25，接着帮木匠连夜修城门。",
+    "requireRelics": ["CARD_MODERN_GLUE", "CARD_MODERN_FLASHLIGHT"],
+    "injectCardIds": ["G_MASTER_CRAFTER_LATCH", "G_MASTER_CRAFTER_TEST"],
+    "titleId": "T_COMBO_MASTER_CRAFTER",
+    "effects": { "guardTags": [{ "tag": "craft", "scaleNegativeDelta": 0.25 }] }
+  },
+  {
+    "id": "COMBO_FAMINE_SAINT",
+    "name": "荒年大善人",
+    "summary": "用破碗量粮，按人头熬粥。饥荒牌的扣点再乘0.25，街坊请你帮着开粥棚。",
+    "requireRelics": ["CARD_MODERN_CORN", "CARD_NATIVE_BOWL"],
+    "injectCardIds": ["G_FAMINE_SAINT_PORTIONS", "G_FAMINE_SAINT_SHIFTS"],
+    "titleId": "T_COMBO_FAMINE_SAINT",
+    "effects": { "guardTags": [{ "tag": "famine", "scaleNegativeDelta": 0.25 }] }
+  },
+  {
+    "id": "COMBO_STREET_STAR",
+    "name": "街头顶流",
+    "summary": "拿破碗或计算器，再喊一回喇叭。此后每4张牌就能充1格电，街坊等你上台讲清传言。",
+    "requireRelics": [],
+    "requireAnyRelic": ["CARD_NATIVE_BOWL", "CARD_MODERN_CALCULATOR"],
+    "minMegaphoneUses": 1,
+    "injectCardIds": ["G_STREET_STAR_PROOF", "G_STREET_STAR_FAQ"],
+    "titleId": "T_COMBO_STREET_STAR",
+    "effects": { "megaphoneChargeIntervalOverride": 4 }
+  }
+]

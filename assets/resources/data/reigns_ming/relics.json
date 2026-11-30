@@ -35,5 +35,67 @@
       "hijackWeightMultiplier": 1.8
     },
     "unlockCost": 0
+  },
+  {
+    "id": "CARD_NATIVE_BOWL",
+    "name": "粗陶乞食破碗",
+    "rarity": "N",
+    "icon": "art/items/bowl.png",
+    "summary": "家资不高于25时，免除盗匪牌和官府牌的扣点，另得2点家资。挡不住危险选择。",
+    "passiveHooks": {
+      "lowStatShield": { "stat": "silver", "max": 25, "blockTags": ["bandit", "official"], "bonusDelta": { "silver": 2 } },
+      "hijackWeightMultiplier": 1.8
+    },
+    "unlockCost": 0
+  },
+  {
+    "id": "CARD_MODERN_CALCULATOR",
+    "name": "太阳能简易计算器",
+    "rarity": "SR",
+    "icon": "art/items/calculator.png",
+    "summary": "查账牌的加点变为1.5倍。能算快，不能替你核对货和人。",
+    "passiveHooks": {
+      "boostTag": { "tag": "accounting", "scalePositiveDelta": 1.5 },
+      "hijackWeightMultiplier": 1.8
+    },
+    "unlockCost": 40
+  },
+  {
+    "id": "CARD_MODERN_ANTIBIOTIC",
+    "name": "抗生素与防疫手册",
+    "rarity": "SSR",
+    "icon": "art/items/antibiotic.png",
+    "summary": "疫病牌扣点变为原来的35%。随身有3份药片，用药选项会消耗；是否用药由郎中判断。",
+    "passiveHooks": {
+      "guardTag": { "tag": "epidemic", "scaleNegativeDelta": 0.35 },
+      "charges": { "initial": 3, "max": 4, "label": "药片" },
+      "hijackWeightMultiplier": 1.8
+    },
+    "unlockCost": 60
+  },
+  {
+    "id": "CARD_MODERN_LIGHTER",
+    "name": "防风打火机与醒脑油",
+    "rarity": "R",
+    "icon": "art/items/lighter.png",
+    "summary": "风雨牌扣点减半，点火选项消耗燃料，起初有3格。醒脑油是外用的。",
+    "passiveHooks": {
+      "guardTag": { "tag": "weather", "scaleNegativeDelta": 0.5 },
+      "charges": { "initial": 3, "max": 3, "label": "燃料" },
+      "hijackWeightMultiplier": 1.8
+    },
+    "unlockCost": 30
+  },
+  {
+    "id": "CARD_NATIVE_BOOK",
+    "name": "旧蒙书与小杆秤",
+    "rarity": "R",
+    "icon": "art/items/book.png",
+    "summary": "官府牌的加点变为1.35倍。能看懂告示，也有秤可当面验货。",
+    "passiveHooks": {
+      "boostTag": { "tag": "official", "scalePositiveDelta": 1.35 },
+      "hijackWeightMultiplier": 1.8
+    },
+    "unlockCost": 35
   }
 ]

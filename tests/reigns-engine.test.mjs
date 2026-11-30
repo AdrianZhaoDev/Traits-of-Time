@@ -21,7 +21,17 @@ const has = (collection, id) => ({ op: 'has', collection, id });
 const compare = (field, comparator, value) => ({ op: 'compare', field, comparator, value });
 const megaphoneOverride = (line, delta, overrides) => ({ line, choice: choice(delta, overrides) });
 
-function fixture({ cards = [card('C_COMMON')], relics = [relic('R_BASE')], turns = 4, drafts = [], bosses = [], megaphone = {} } = {}) {
+const combo = (id, overrides = {}) => ({
+  id, name: id, summary: '两件词条可以搭配。', requireRelics: [], injectCardIds: [], titleId: `T_${id}`, ...overrides,
+});
+const title = (id, category, overrides = {}) => ({
+  id, name: id, description: '记下本局的经历。', hint: '继续游玩即可获得。', category, ...overrides,
+});
+
+function fixture({
+  cards = [card('C_COMMON')], relics = [relic('R_BASE')], combos = [], titles = [],
+  turns = 4, drafts = [], bosses = [], megaphone = {},
+} = {}) {
   const deaths = Object.keys(stats).flatMap(stat => ['min', 'max'].map(edge => ({
     id: `D_${stat}_${edge}`, name: `${stat}:${edge}`, epitaph: '这段人生到此结束。', triggerStat: stat, triggerEdge: edge,
   })));
@@ -30,7 +40,7 @@ function fixture({ cards = [card('C_COMMON')], relics = [relic('R_BASE')], turns
       schema_version: 1, content_id: 'reigns-test', content_version: '1', total_cards_target: turns,
       relic_draft_turns: drafts, boss_schedule: bosses,
     },
-    identities: [starter], relics, cards,
+    identities: [starter], relics, combos, titles, cards,
     deaths: [...deaths,
       { id: 'D_CARD', name: '触发死因', epitaph: '这次没能脱身。', triggerEdge: 'card' },
       { id: 'D_VICTORY_1645', name: '顺利过关', epitaph: '你熬到了最后。', triggerEdge: 'victory' },
@@ -44,17 +54,19 @@ function fixture({ cards = [card('C_COMMON')], relics = [relic('R_BASE')], turns
 }
 
 class MemoryStore {
-  constructor({ unlockedRelics = [], status = 'empty' } = {}) {
+  constructor({ unlockedRelics = [], unlockedTitles = [], reputation = 0, status = 'empty' } = {}) {
     this.run = null;
     this.codex = {
       version: 1, runsCompleted: 0, victories: 0, bestTurns: 0, totalTurns: 0,
-      reputation: 0, unlockedDeaths: [], unlockedRelics,
+      reputation, unlockedDeaths: [], unlockedRelics, unlockedCombos: [], unlockedTitles,
     };
     this.initialStatus = status;
     this.unavailable = false;
     this.failWrites = false;
+    this.failUnlocks = false;
     this.writes = [];
     this.endings = [];
+    this.unlockAttempts = [];
   }
 
   get status() { return this.unavailable ? 'unavailable' : this.run ? 'ready' : this.initialStatus; }
@@ -74,12 +86,34 @@ class MemoryStore {
     this.endings.push(structuredClone(ending));
     const isNewDeath = !this.codex.unlockedDeaths.includes(ending.deathId);
     if (isNewDeath) this.codex.unlockedDeaths.push(ending.deathId);
+    const newTitleIds = [];
+    for (const id of ending.activeCombos) {
+      if (!this.codex.unlockedCombos.includes(id)) this.codex.unlockedCombos.push(id);
+    }
+    for (const { id } of ending.earnedTitles) {
+      if (this.codex.unlockedTitles.includes(id)) continue;
+      this.codex.unlockedTitles.push(id);
+      newTitleIds.push(id);
+    }
     this.codex.runsCompleted++;
     if (ending.victory) this.codex.victories++;
     this.codex.bestTurns = Math.max(this.codex.bestTurns, ending.turnsSurvived);
     this.codex.totalTurns += ending.turnsSurvived;
     this.codex.reputation += ending.reputationEarned;
-    return { codex: structuredClone(this.codex), isNewDeath, warning: null };
+    return { codex: structuredClone(this.codex), isNewDeath, newTitleIds, warning: null };
+  }
+
+  unlockRelic(relicId, cost) {
+    this.unlockAttempts.push([relicId, cost]);
+    if (this.failUnlocks) {
+      return { codex: structuredClone(this.codex), unlocked: false, warning: '无法确认词条已写入本机图鉴。' };
+    }
+    if (this.codex.reputation < cost || this.codex.unlockedRelics.includes(relicId)) {
+      return { codex: structuredClone(this.codex), unlocked: false, warning: null };
+    }
+    this.codex.reputation -= cost;
+    this.codex.unlockedRelics.push(relicId);
+    return { codex: structuredClone(this.codex), unlocked: true, warning: null };
   }
 }
 
@@ -246,14 +280,16 @@ test('首领优先于注入队列；常规抽牌遵守条件和次数上限，�
 
 test('大喇叭先激活后耗电，优先使用牌面改写，间隔和危机每牌最多充一格', () => {
   const content = fixture({
+    turns: 5,
     cards: [
+      card('C_WARMUP', { condition: compare('turn', 'eq', 1) }),
       card('C_OVERRIDE', {
-        tags: ['relief'], condition: compare('turn', 'eq', 1), left: choice({ silver: 7 }),
+        tags: ['relief'], condition: compare('turn', 'eq', 2), left: choice({ silver: 7 }),
         megaphoneOverride: megaphoneOverride('请听我说两句。', { physique: -35 }, { addFlags: ['F_REWRITTEN'] }),
       }),
-      card('C_TAG', { tags: ['relief'], condition: compare('turn', 'eq', 2) }),
-      card('C_DEFAULT', { tags: ['constructor'], condition: compare('turn', 'eq', 3), left: choice({ physique: 20 }) }),
-      card('C_LAST', { condition: compare('turn', 'eq', 4) }),
+      card('C_TAG', { tags: ['relief'], condition: compare('turn', 'eq', 3) }),
+      card('C_DEFAULT', { tags: ['constructor'], condition: compare('turn', 'eq', 4), left: choice({ physique: 20 }) }),
+      card('C_LAST', { condition: compare('turn', 'eq', 5) }),
     ],
     megaphone: { fallbackTemplates: { relief: megaphoneOverride('大家来领粮。', { silver: 5 }) } },
   });
@@ -262,10 +298,12 @@ test('大喇叭先激活后耗电，优先使用牌面改写，间隔和危机�
   controller.startNewRun(7);
   controller.confirmIdentity();
   controller.pickDraftRelic('R_BASE');
+  controller.swipeCard('right');
+  assert.equal(controller.snapshot.run.megaphoneChargeProgress, 1);
   assert.equal(controller.snapshot.run.megaphoneCharge, 1);
   assert.equal(controller.snapshot.activeCard.megaphoneLine, '请听我说两句。');
   controller.useMegaphoneChoice();
-  assert.equal(controller.snapshot.run.turn, 1);
+  assert.equal(controller.snapshot.run.turn, 2);
   controller.activateMegaphone();
   assert.equal(controller.snapshot.run.megaphoneCharge, 1);
   assert.equal(controller.snapshot.activeCard.megaphoneActive, true);
@@ -284,6 +322,7 @@ test('大喇叭先激活后耗电，优先使用牌面改写，间隔和危机�
 
   resumed.swipeCard('left');
   assert.equal(resumed.snapshot.run.megaphoneCharge, 1, '间隔和危机同时触发也只充一格');
+  assert.equal(resumed.snapshot.run.megaphoneChargeProgress, 0);
   assert.equal(resumed.snapshot.activeCard.megaphoneLine, content.megaphone.defaultFallback.line);
   resumed.activateMegaphone();
   resumed.swipeCard('left');
@@ -409,8 +448,8 @@ test('身份确认、词条选择、滑牌和大喇叭写入失败都保留上�
 });
 
 test('只读模式不开始、不继续未完成人生，仍可查看图鉴、声音设置与已保存结局', () => {
-  const content = fixture({ turns: 1 });
-  const store = new MemoryStore();
+  const content = fixture({ turns: 1, titles: [title('T_OWNED', 'milestone'), title('T_UNLISTED', 'victory', { requireVictory: true })] });
+  const store = new MemoryStore({ unlockedTitles: ['T_OWNED'] });
   store.run = firstCard(content);
   const readonly = new SwipeController(content, store, '此页面只能查看记录。');
   assert.equal(readonly.snapshot.saveStatus, 'ready');
@@ -432,6 +471,9 @@ test('只读模式不开始、不继续未完成人生，仍可查看图鉴、�
   readonly.retryStorage();
   readonly.continueRun();
   assert.equal(readonly.snapshot.overlay, 'ending');
+  assert.deepEqual(readonly.snapshot.run.ended.newTitleIds, ['T_UNLISTED']);
+  assert.deepEqual(store.run.ended.newTitleIds, []);
+  assert.deepEqual(readonly.snapshot.codex.unlockedTitles, ['T_OWNED']);
   readonly.swipeCard('left');
   readonly.activateMegaphone();
   assert.deepEqual(store.writes, []);
@@ -456,4 +498,318 @@ test('损坏存档必须显式确认重开，抽到身份还不会覆盖原档',
   assert.deepEqual(store.writes, [true]);
   assert.equal(store.run.seed, 2);
   assert.equal(controller.snapshot.overlay, 'relicDraft');
+});
+
+test('匹配标签时只放大正数，再叠加词条收益；左右和喇叭预览都与结算一致', () => {
+  const boostTag = { tag: 'accounting', scalePositiveDelta: 1.5, bonusDelta: { silver: 2, authority: 2 } };
+  const content = fixture({
+    relics: [relic('R_BASE', { boostTag })],
+    cards: [
+      card('C_ACCOUNTS', {
+        condition: compare('turn', 'eq', 1), tags: ['accounting'],
+        left: choice({ silver: 3, physique: -4, network: 0 }), right: choice({ silver: 40 }),
+        megaphoneOverride: megaphoneOverride('先把账说清楚。', { silver: 5, network: -2 }),
+      }),
+      card('C_PLAIN', { condition: compare('turn', 'gt', 1), left: choice({ silver: 3 }) }),
+    ],
+  });
+  const run = firstCard(content);
+  const view = SwipeEngine.buildActiveCardView(run, content);
+  assert.deepEqual(view.left.delta, { silver: 7, physique: -4, network: 0, authority: 2 });
+  assert.deepEqual(view.right.delta, { silver: 50, authority: 2 }, '预览包含实际封顶');
+  assert.deepEqual(view.megaphoneChoice.delta, { silver: 10, network: -2, authority: 2 });
+  const left = SwipeEngine.resolveChoice(run, 'left', content);
+  assert.deepEqual(left.lastOutcomeDelta, view.left.delta);
+  assert.deepEqual(SwipeEngine.resolveChoice(run, 'right', content).lastOutcomeDelta, view.right.delta);
+  const amplified = SwipeEngine.resolveChoice(SwipeEngine.activateMegaphone(run, content), 'megaphone', content);
+  assert.deepEqual(amplified.lastOutcomeDelta, view.megaphoneChoice.delta);
+  assert.deepEqual(SwipeEngine.buildActiveCardView(left, content).left.delta, { silver: 3 });
+
+  const reduced = { ...content, relics: [relic('R_BASE', { boostTag: { ...boostTag, scalePositiveDelta: 0.1, bonusDelta: undefined } })] };
+  assert.deepEqual(SwipeEngine.buildActiveCardView(firstCard(reduced), reduced).left.delta, { silver: 1, physique: -4, network: 0 });
+});
+
+test('抽到词条时初始化余量；只扣被劫持的一侧，耗尽后恢复常规选项', () => {
+  const lockedCombo = combo('COMBO_LOCKED', { requireRelics: ['R_OTHER'] });
+  const content = fixture({
+    combos: [lockedCombo],
+    relics: [relic('R_BASE', { charges: { initial: 1, max: 2, label: '药片余量' } }), relic('R_OTHER', undefined, 10)],
+    cards: [card('C_CHARGED', {
+      left: choice({ silver: 2 }), right: choice({ silver: -1 }),
+      hijacks: [
+        { relicId: 'R_BASE', side: 'right', requiresComboId: lockedCombo.id, hintBanner: '联手配药。', overrideChoice: choice({ silver: 12 }) },
+        { relicId: 'R_BASE', side: 'left', consumeCharge: true, hintBanner: '可以配药。', overrideChoice: choice({ physique: 6 }) },
+      ],
+    })],
+  });
+  const opening = SwipeEngine.createInitialRun(7, starter, content, []);
+  assert.deepEqual(opening.relicCharges, {});
+  assert.deepEqual(opening.activeCombos, []);
+  assert.deepEqual(opening.earnedTitleIds, []);
+  assert.equal(opening.megaphoneChargeProgress, 0);
+  const first = SwipeEngine.pickDraftRelic(opening, 'R_BASE', content);
+  assert.deepEqual(first.relicCharges, { R_BASE: 1 });
+  const view = SwipeEngine.buildActiveCardView(first, content);
+  assert.deepEqual(view.activeHijack, {
+    relicId: 'R_BASE', relicName: 'R_BASE', side: 'left', banner: '可以配药。', consumesCharge: true, chargeLabel: '药片余量',
+  });
+  const normal = SwipeEngine.resolveChoice(first, 'right', content);
+  assert.deepEqual(normal.lastOutcomeDelta, { silver: -1 });
+  assert.equal(normal.relicCharges.R_BASE, 1);
+
+  const used = SwipeEngine.resolveChoice(normal, 'left', content);
+  assert.deepEqual(used.lastOutcomeDelta, view.left.delta);
+  assert.equal(used.relicCharges.R_BASE, 0);
+  assert.equal(normal.relicCharges.R_BASE, 1);
+  const depleted = SwipeEngine.buildActiveCardView(used, content);
+  assert.equal(depleted.activeHijack, null);
+  assert.deepEqual(depleted.left.delta, { silver: 2 });
+  const after = SwipeEngine.resolveChoice(used, 'left', content);
+  assert.equal(after.relicCharges.R_BASE, 0);
+  assert.deepEqual(after.lastOutcomeDelta, depleted.left.delta);
+});
+
+test('双词条可同时激活多个羁绊，每个发事件、金卡入队去重、加充能并叠加被动', () => {
+  const clinic = combo('COMBO_CLINIC', {
+    name: '街坊医馆', requireRelics: ['R_MED', 'R_FIRE'], injectCardIds: ['C_GOLD', 'C_GOLD_NEXT'],
+    effects: {
+      bonusRelicCharges: { R_MED: 2, R_OTHER: 1 },
+      guardTags: [{ tag: 'field', scaleNegativeDelta: 0.5 }],
+      boostTags: [{ tag: 'field', scalePositiveDelta: 1.2 }],
+    },
+  });
+  const crew = combo('COMBO_CREW', { name: '邻里搭把手', requireRelics: clinic.requireRelics, injectCardIds: ['C_GOLD_NEXT'] });
+  const content = fixture({
+    turns: 5, drafts: [2], combos: [clinic, crew],
+    relics: [
+      relic('R_MED', {
+        charges: { initial: 3, max: 4, label: '药片余量' },
+        guardTag: { tag: 'field', scaleNegativeDelta: 0.5 }, boostTag: { tag: 'field', scalePositiveDelta: 1.25 },
+      }),
+      relic('R_FIRE'), relic('R_OTHER', { charges: { initial: 0, max: 3, label: '燃料' } }, 20),
+    ],
+    cards: [
+      card('C_PLAIN', { left: choice({}, { injectCardIds: ['C_GOLD'] }) }),
+      card('C_GOLD', {
+        isGolden: true, tags: ['field'],
+        hijacks: [{
+          relicId: 'R_MED', side: 'left', requiresComboId: clinic.id, consumeCharge: true,
+          hintBanner: '邻里备好了药。', overrideChoice: choice({ silver: 2, physique: -16 }),
+        }],
+      }),
+      card('C_GOLD_NEXT', { isGolden: true }),
+    ],
+  });
+  const controller = new SwipeController(content, new MemoryStore());
+  const events = [];
+  controller.subscribe((snapshot, event) => { if (event) events.push({ snapshot, event }); });
+  controller.startNewRun(7);
+  controller.confirmIdentity();
+  controller.pickDraftRelic('R_MED');
+  assert.equal(controller.snapshot.activeCard.isGolden, false);
+  controller.swipeCard('left');
+  const draft = controller.snapshot.run;
+  assert.deepEqual(draft.activeCombos, []);
+  assert.deepEqual(draft.pendingInjectedCards, ['C_GOLD']);
+  assert.equal(evaluateSwipeCondition(has('combos', clinic.id), draft, starter), false);
+
+  controller.pickDraftRelic('R_FIRE');
+  const { run, activeCard } = controller.snapshot;
+  assert.deepEqual(run.activeCombos, [clinic.id, crew.id]);
+  assert.deepEqual(run.earnedTitleIds, [clinic.titleId, crew.titleId]);
+  assert.equal(evaluateSwipeCondition(has('combos', clinic.id), run, starter), true);
+  assert.deepEqual(run.relicCharges, { R_MED: 4 });
+  assert.deepEqual(draft.relicCharges, { R_MED: 3 });
+  assert.deepEqual(draft.activeCombos, []);
+  assert.deepEqual(draft.pendingInjectedCards, ['C_GOLD']);
+  assert.deepEqual(run.pendingInjectedCards, ['C_GOLD_NEXT']);
+  assert.equal(activeCard.card.id, 'C_GOLD');
+  assert.equal(activeCard.isGolden, true);
+  assert.equal(activeCard.activeHijack.relicId, 'R_MED');
+  assert.deepEqual(activeCard.left.delta, { silver: 3, physique: -4 });
+  const picked = events.filter(entry => entry.snapshot.run === run).map(entry => entry.event);
+  assert.deepEqual(picked.map(event => event.kind).sort(), ['card_drawn', 'combo_activated', 'combo_activated', 'relic_picked']);
+  assert.deepEqual(picked.filter(event => event.kind === 'combo_activated'), [clinic, crew].map(entry => ({
+    kind: 'combo_activated', comboId: entry.id, comboName: entry.name, titleId: entry.titleId,
+  })));
+
+  controller.swipeCard('left');
+  assert.deepEqual(controller.snapshot.run.lastOutcomeDelta, activeCard.left.delta);
+  assert.equal(controller.snapshot.run.relicCharges.R_MED, 3);
+  assert.equal(controller.snapshot.activeCard.card.id, 'C_GOLD_NEXT');
+  controller.swipeCard('right');
+  assert.equal(controller.snapshot.activeCard.card.id, 'C_PLAIN');
+  assert.deepEqual(controller.snapshot.run.pendingInjectedCards, []);
+  assert.equal(events.filter(({ event }) => event.kind === 'combo_activated').length, 2);
+});
+
+test('街头顶流须持有候选词条并真正用过喇叭；取已激活羁绊的最短间隔', () => {
+  const street = combo('COMBO_STREET_STAR', {
+    name: '街头顶流', requireAnyRelic: ['R_OTHER', 'R_BASE'], minMegaphoneUses: 1, injectCardIds: ['C_SPEECH'],
+    effects: { megaphoneChargeIntervalOverride: 4 },
+  });
+  const content = fixture({
+    turns: 8,
+    relics: ['R_BASE', 'R_OTHER', 'R_STRANGER'].map(id => relic(id)),
+    combos: [combo('COMBO_SLOW', { requireRelics: ['R_BASE'], effects: { megaphoneChargeIntervalOverride: 5 } }), street],
+    megaphone: { chargeIntervalCards: 6, maxCharge: 1 },
+    cards: [card('C_PLAIN'), card('C_SPEECH', { isGolden: true })],
+  });
+  const controller = new SwipeController(content, new MemoryStore());
+  const events = [];
+  controller.subscribe((_, event) => { if (event?.kind === 'combo_activated') events.push(event); });
+  controller.startNewRun(7);
+  controller.confirmIdentity();
+  controller.pickDraftRelic('R_BASE');
+  events.length = 0;
+  controller.swipeCard('right');
+  assert.equal(controller.snapshot.run.megaphoneChargeProgress, 0, '满电时不积累进度');
+  controller.activateMegaphone();
+  assert.equal(controller.snapshot.run.activeCombos.includes(street.id), false);
+  assert.deepEqual(events, []);
+  controller.useMegaphoneChoice();
+  assert.equal(controller.snapshot.run.usedMegaphoneCount, 1);
+  assert.equal(controller.snapshot.run.megaphoneCharge, 0);
+  assert.equal(controller.snapshot.activeCard.card.id, 'C_SPEECH');
+  assert.deepEqual(events, [{ kind: 'combo_activated', comboId: street.id, comboName: street.name, titleId: street.titleId }]);
+
+  for (let progress = 1; progress < 4; progress++) {
+    controller.swipeCard('right');
+    assert.equal(controller.snapshot.run.megaphoneCharge, 0);
+    assert.equal(controller.snapshot.run.megaphoneChargeProgress, progress);
+  }
+  controller.swipeCard('right');
+  assert.equal(controller.snapshot.run.megaphoneCharge, 1);
+  assert.equal(controller.snapshot.run.megaphoneChargeProgress, 0);
+
+  let unqualified = SwipeEngine.activateMegaphone(firstCard(content, 'R_STRANGER'), content);
+  unqualified = SwipeEngine.resolveChoice(unqualified, 'megaphone', content);
+  assert.deepEqual(unqualified.activeCombos, []);
+  for (let step = 0; step < 5; step++) unqualified = SwipeEngine.resolveChoice(unqualified, 'right', content);
+  assert.equal(unqualified.megaphoneCharge, 0);
+  assert.equal(SwipeEngine.resolveChoice(unqualified, 'right', content).megaphoneCharge, 1);
+});
+
+test('高权重金卡不会混入常规池，只有从注入队列才能抽到', () => {
+  const content = fixture({
+    turns: 5,
+    cards: [
+      card('C_GOLD', { isGolden: true, weight: 1000000 }),
+      card('C_PLAIN', { left: choice({}, { injectCardIds: ['C_GOLD'] }) }),
+    ],
+  });
+  let run = SwipeEngine.resolveChoice(firstCard(content), 'right', content);
+  assert.deepEqual(run.cardHistory, ['C_PLAIN', 'C_PLAIN']);
+  run = SwipeEngine.resolveChoice(run, 'left', content);
+  assert.equal(run.currentCardId, 'C_GOLD');
+  assert.equal(SwipeEngine.buildActiveCardView(run, content).isGolden, true);
+  run = SwipeEngine.resolveChoice(run, 'right', content);
+  assert.deepEqual(run.cardHistory, ['C_PLAIN', 'C_PLAIN', 'C_GOLD', 'C_PLAIN']);
+});
+
+test('最后一张牌激活的羁绊也参与称号结算；通关和死亡分别发放符合条件的称号', () => {
+  const finale = combo('COMBO_FINALE', { requireRelics: ['R_BASE'], minMegaphoneUses: 1 });
+  const milestone = title('T_MILESTONE', 'milestone', {
+    minTurns: 2, minMegaphoneUses: 1,
+    condition: { op: 'all', conditions: [has('combos', finale.id), has('flags', 'F_HELPED')] },
+  });
+  const victor = title('T_VICTORY', 'victory', { requireVictory: true });
+  const synergy = title(finale.titleId, 'combo', { comboId: finale.id });
+  const finalCard = card('C_LAST', {
+    condition: compare('turn', 'eq', 2),
+    megaphoneOverride: megaphoneOverride('我来喊大家过来。', {}, { addFlags: ['F_HELPED'] }),
+  });
+  const opening = card('C_OPEN', { condition: compare('turn', 'eq', 1) });
+  const content = fixture({
+    turns: 2, combos: [finale], cards: [opening, finalCard],
+    titles: [milestone, victor, synergy, { ...milestone, name: '重复称号' },
+      title('T_TOO_SOON', 'milestone', { minTurns: 3 }), title('T_NOT_LOUD', 'milestone', { minMegaphoneUses: 2 }),
+      title('T_MISSING_RELIC', 'relic', { condition: has('relics', 'R_MISSING') })],
+  });
+  const store = new MemoryStore({ unlockedTitles: [milestone.id] });
+  const controller = new SwipeController(content, store);
+  controller.startNewRun(7);
+  controller.confirmIdentity();
+  controller.pickDraftRelic('R_BASE');
+  controller.swipeCard('right');
+  controller.activateMegaphone();
+  controller.useMegaphoneChoice();
+
+  const { ended, earnedTitleIds } = controller.snapshot.run;
+  assert.equal(ended.victory, true);
+  assert.equal(ended.isNewDeath, true);
+  assert.deepEqual(ended.activeCombos, [finale.id]);
+  assert.deepEqual(ended.earnedTitles, [milestone, victor, synergy].map(({ id, name }) => ({ id, name })));
+  assert.deepEqual(new Set(earnedTitleIds), new Set([milestone.id, victor.id, synergy.id]));
+  assert.deepEqual(ended.newTitleIds, [victor.id, synergy.id]);
+  assert.deepEqual(controller.snapshot.codex.unlockedTitles, [milestone.id, victor.id, synergy.id]);
+  assert.equal(controller.snapshot.codex.reputation, 19);
+
+  const fatalCard = { ...finalCard, megaphoneOverride: megaphoneOverride('我来喊大家过来。', {}, { addFlags: ['F_HELPED'], deathId: 'D_CARD' }) };
+  const fatal = { ...content, cards: [opening, fatalCard] };
+  const last = SwipeEngine.resolveChoice(firstCard(fatal), 'right', fatal);
+  const endedByDeath = SwipeEngine.resolveChoice(SwipeEngine.activateMegaphone(last, fatal), 'megaphone', fatal).ended;
+  assert.equal(endedByDeath.victory, false);
+  assert.deepEqual(endedByDeath.earnedTitles, [milestone, synergy].map(({ id, name }) => ({ id, name })));
+  assert.equal(endedByDeath.reputationEarned, 17);
+});
+
+test('声望解锁扣除成本并让词条进入选牌池；重复、余额不足和无效 ID 不写入', () => {
+  const content = fixture({ relics: [relic('R_BASE'), relic('R_PAID', undefined, 10), relic('R_EXPENSIVE', undefined, 20)] });
+  const store = new MemoryStore({ reputation: 25 });
+  const controller = new SwipeController(content, store);
+  const events = [];
+  controller.subscribe((snapshot, event) => { if (event?.kind === 'relic_unlocked') events.push([event, snapshot.codex.reputation]); });
+  controller.openOverlay('codex');
+  controller.openRelicDetail('R_PAID');
+  controller.unlockRelic('R_PAID');
+  assert.deepEqual(controller.snapshot.codex.unlockedRelics, ['R_PAID']);
+  assert.equal(controller.snapshot.codex.reputation, 15);
+  assert.equal(controller.snapshot.selectedRelicDetailId, 'R_PAID');
+  assert.match(controller.snapshot.notice, /已解锁/);
+
+  controller.unlockRelic('R_PAID');
+  assert.match(controller.snapshot.notice, /已解锁/);
+  controller.unlockRelic('R_EXPENSIVE');
+  assert.match(controller.snapshot.notice, /声望不足/);
+  controller.unlockRelic('R_MISSING');
+  assert.match(controller.snapshot.notice, /找不到/);
+  assert.deepEqual(store.unlockAttempts, [['R_PAID', 10]]);
+  assert.deepEqual(events, [[{ kind: 'relic_unlocked', relicId: 'R_PAID', cost: 10 }, 15]]);
+
+  const reopened = new SwipeController(content, store);
+  reopened.startNewRun(7);
+  reopened.confirmIdentity();
+  assert.deepEqual(new Set(reopened.snapshot.run.draftOffers), new Set(['R_BASE', 'R_PAID']));
+});
+
+test('只读、存档封锁和解锁写入失败均不扣声望也不发布解锁事件', () => {
+  const content = fixture({ relics: [relic('R_BASE'), relic('R_PAID', undefined, 10)] });
+  const store = new MemoryStore({ reputation: 10 });
+  const readonly = new SwipeController(content, store, '此页面只能查看记录。');
+  readonly.unlockRelic('R_PAID');
+  assert.deepEqual(store.unlockAttempts, []);
+  assert.match(readonly.snapshot.notice, /只能查看/);
+  assert.deepEqual(readonly.snapshot.codex.unlockedRelics, []);
+
+  const controller = new SwipeController(content, store);
+  const events = [];
+  controller.subscribe((_, event) => { if (event) events.push(event.kind); });
+  store.failUnlocks = true;
+  controller.unlockRelic('R_PAID');
+  assert.match(controller.snapshot.notice, /无法确认/);
+  assert.deepEqual(controller.snapshot.codex.unlockedRelics, []);
+  assert.equal(controller.snapshot.codex.reputation, 10);
+
+  store.failUnlocks = false;
+  store.failWrites = true;
+  controller.startNewRun(7);
+  controller.confirmIdentity();
+  controller.unlockRelic('R_PAID');
+  assert.equal(controller.snapshot.overlay, 'saveFailure');
+  assert.match(controller.snapshot.notice, /重新读取/);
+  assert.deepEqual(store.unlockAttempts, [['R_PAID', 10]]);
+  assert.deepEqual(controller.snapshot.codex.unlockedRelics, []);
+  assert.equal(controller.snapshot.codex.reputation, 10);
+  assert.deepEqual(events, []);
 });

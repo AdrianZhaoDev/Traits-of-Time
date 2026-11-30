@@ -33,6 +33,30 @@
     "rumour": {
       "line": "说是亲眼见的，劳驾出来再说一遍！",
       "choice": { "label": "喊人当面对质", "delta": { "network": -4, "authority": 7 }, "resultText": "问了三个人，原来都只听过传话。" }
+    },
+    "accounting": {
+      "line": "先念数目，再念名字！有出入的来这桌核对。",
+      "choice": { "label": "喊各家来对账", "delta": { "silver": -3, "network": 5, "authority": -4 }, "resultText": "各户听到自己的账，漏记的过来补上。" }
+    },
+    "weather": {
+      "line": "别挤在檐口！里面还有空，给淋透的人让一下。",
+      "choice": { "label": "喊人进棚躲雨", "delta": { "physique": 6, "silver": -4, "network": 3 }, "resultText": "棚里腾出干地方，湿衣服也能晾一晾。" }
+    },
+    "flood": {
+      "line": "往高处走！到了石阶口就停下等人。",
+      "choice": { "label": "喊大家往高处走", "delta": { "physique": -4, "silver": -3, "network": 7 }, "resultText": "前队先上石阶，等齐了再往前走。" }
+    },
+    "fire": {
+      "line": "到空地上点人！落下东西先别回去拿。",
+      "choice": { "label": "在空地挨个点名", "delta": { "physique": -4, "network": 7, "authority": -3 }, "resultText": "邻里听声应了，找人的也退到了空地。" }
+    },
+    "market": {
+      "line": "想买的往里走，路过的从外头绕！",
+      "choice": { "label": "喊街坊让出过道", "delta": { "silver": 4, "network": 5, "authority": -4 }, "resultText": "过道让了出来，肯买的人也没走错摊。" }
+    },
+    "travel": {
+      "line": "先停下！认路的来前头，不认识的别自己走。",
+      "choice": { "label": "喊熟路的人带队", "delta": { "physique": -3, "network": 6, "authority": -4 }, "resultText": "熟路的人到了队前，大伙没再往两头走。" }
     }
   },
   "defaultFallback": {

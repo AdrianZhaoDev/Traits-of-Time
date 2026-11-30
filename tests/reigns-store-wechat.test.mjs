@@ -3,7 +3,9 @@ import { readFileSync } from 'node:fs';
 import { threadCpuUsage } from 'node:process';
 import test from 'node:test';
 import { createContext, runInContext } from 'node:vm';
-import { encodeReignsChallengeQuery, parseReignsChallengeQuery } from '../src/reigns/share.ts';
+import { GAME_NAME } from '../src/brand.ts';
+import { sha256Json } from '../src/game/core/persistence/JsonDigest.ts';
+import { drawReignsReportCard, encodeReignsChallengeQuery, parseReignsChallengeQuery } from '../src/reigns/share.ts';
 import { ReignsCodexStore, SwipeStore } from '../src/reigns/store.ts';
 
 const SLOT_A = 'reigns-ming.current-run.a.v1';
@@ -34,8 +36,12 @@ function makeRun(overrides = {}) {
     year: 1628,
     stats: { physique: 42, silver: 56, network: 31, authority: 18 },
     relics: ['RL_LEDGER'],
+    relicCharges: { RL_LEDGER: 0 },
+    activeCombos: [],
+    earnedTitleIds: [],
     flags: ['traded'],
     megaphoneCharge: 1,
+    megaphoneChargeProgress: 2,
     megaphoneActiveThisCard: true,
     usedMegaphoneCount: 1,
     cardHistory: ['C_TAX', 'C_SALT'],
@@ -61,6 +67,9 @@ function makeEnding(overrides = {}) {
     finalYear: 1641,
     identityTitle: '江南盐商',
     relicIds: ['RL_LEDGER'],
+    activeCombos: [],
+    earnedTitles: [],
+    newTitleIds: [],
     finalStats: { physique: 35, silver: 0, network: 51, authority: 15 },
     reputationEarned: 12,
     isNewDeath: false,
@@ -119,6 +128,35 @@ test('快照交替写入，重开后选择最高代次，读取不会暴露可�
   assert.equal(JSON.parse(storage.getItem(SLOT_A)).generation, 3);
   assert.equal(JSON.parse(storage.getItem(SLOT_B)).generation, 2);
   assert.deepEqual(new SwipeStore(storage, CONTENT).readRun(), { status: 'ready', run: c });
+});
+
+test('对局存档严格检查奇物次数、羁绊、称号和蓄力进度', () => {
+  const storage = memoryStorage();
+  const store = new SwipeStore(storage, CONTENT);
+  const earnedTitles = [{ id: 'T_LEDGER', name: '活账本' }];
+  const run = makeRun({
+    activeCombos: ['CB_LEDGER'], earnedTitleIds: ['T_LEDGER'], currentCardId: null,
+    ended: makeEnding({ activeCombos: ['CB_LEDGER'], earnedTitles, newTitleIds: ['T_LEDGER'] }),
+  });
+  assert.equal(store.writeRun(run), true);
+  assert.deepEqual(new SwipeStore(storage, CONTENT).readRun(), { status: 'ready', run });
+
+  for (const [field, value] of [
+    ['relicCharges', undefined], ['relicCharges', []], ['relicCharges', new Date(0)],
+    ['relicCharges', { RL_LEDGER: -1 }], ['relicCharges', { RL_LEDGER: Number.MAX_SAFE_INTEGER + 1 }],
+    ['activeCombos', [2]], ['earnedTitleIds', null], ['megaphoneChargeProgress', 1.5],
+    ['ended', { ...run.ended, activeCombos: null }], ['ended', { ...run.ended, newTitleIds: [false] }],
+    ['ended', { ...run.ended, earnedTitles: ['T_LEDGER'] }],
+    ['ended', { ...run.ended, earnedTitles: [{ id: 'T_LEDGER', name: 1 }] }],
+  ]) {
+    assert.equal(store.writeRun({ ...run, [field]: value }), false, field);
+  }
+
+  const invalid = { ...run, megaphoneChargeProgress: -1 };
+  storage.setItem(SLOT_B, JSON.stringify({
+    format: 1, generation: 2, contentVersion: CONTENT, run: invalid, checksum: sha256Json(invalid),
+  }));
+  assert.deepEqual(new SwipeStore(storage, CONTENT).readRun(), { status: 'ready', run });
 });
 
 test('校验和错误或截断可回退；两槽都损坏时必须确认才能重开', () => {
@@ -222,7 +260,7 @@ test('图鉴持久化胜场、最长与累计回合、声望和唯一结局；�
   assert.equal(first.isNewDeath, true);
   const reopened = new ReignsCodexStore(storage);
   const retry = reopened.recordEnding({ ...loss, isNewDeath: true }, 'run-1');
-  assert.deepEqual(retry, { codex: first.codex, isNewDeath: false, warning: null });
+  assert.deepEqual(retry, { codex: first.codex, isNewDeath: false, newTitleIds: [], warning: null });
   const repeatDeath = reopened.recordEnding(loss, 'run-2');
   assert.equal(repeatDeath.codex.runsCompleted, 2);
   assert.equal(repeatDeath.isNewDeath, false);
@@ -234,9 +272,127 @@ test('图鉴持久化胜场、最长与累计回合、声望和唯一结局；�
     codex: {
       version: 1, runsCompleted: 3, victories: 1, bestTurns: 85, totalTurns: 147, reputation: 64,
       unlockedDeaths: ['D_SILVER_MIN', 'D_VICTORY'], unlockedRelics: ['RL_LEDGER'],
+      unlockedCombos: [], unlockedTitles: [],
     },
   });
+
+  const replay = new ReignsCodexStore(storage);
+  const { codex } = replay.readCodex();
+  for (const runId of ['run-1', undefined]) {
+    assert.deepEqual(replay.recordEnding(loss, runId), { codex, isNewDeath: false, newTitleIds: [], warning: null });
+  }
 });
+
+test('旧版 v1 图鉴补齐两类集合，保留声望、死因及结局回执', () => {
+  const storage = memoryStorage();
+  const ending = makeEnding();
+  const { isNewDeath, activeCombos, earnedTitles, newTitleIds, ...oldEnding } = ending;
+  const legacy = {
+    version: 1, runsCompleted: 4, victories: 1, bestTurns: 83, totalTurns: 171, reputation: 73,
+    unlockedDeaths: [ending.deathId], unlockedRelics: ['RL_LEDGER'],
+  };
+  const raw = JSON.stringify({ ...legacy, lastEndingHash: sha256Json(oldEnding) });
+  storage.setItem(CODEX, raw);
+  const store = new ReignsCodexStore(storage);
+  const codex = { ...legacy, unlockedCombos: [], unlockedTitles: [] };
+  assert.deepEqual(store.readCodex(), { codex, warning: null });
+  assert.deepEqual(store.recordEnding(ending), { codex, isNewDeath: false, newTitleIds: [], warning: null });
+  assert.equal(storage.getItem(CODEX), raw);
+
+  storage.setItem(CODEX, JSON.stringify({ ...legacy, unlockedTitles: ['T_LEDGER'] }));
+  assert.deepEqual(store.readCodex().codex, { ...codex, unlockedTitles: ['T_LEDGER'] });
+});
+
+test('结局将羁绊和称号去重入册，重复战报不冒领声望或新称号', () => {
+  const storage = memoryStorage();
+  const ledger = { id: 'T_LEDGER', name: '活账本' };
+  const lantern = { id: 'T_LANTERN', name: '夜路有光' };
+  const first = makeEnding({ activeCombos: ['CB_LEDGER', 'CB_LEDGER'], earnedTitles: [ledger, ledger] });
+  const recorded = new ReignsCodexStore(storage).recordEnding(first);
+  assert.deepEqual(recorded.newTitleIds, [ledger.id]);
+  const reopened = new ReignsCodexStore(storage);
+  const retry = reopened.recordEnding({ ...first, isNewDeath: true, newTitleIds: recorded.newTitleIds });
+  assert.deepEqual(retry, { codex: recorded.codex, isNewDeath: false, newTitleIds: [], warning: null });
+
+  const second = makeEnding({ activeCombos: ['CB_LEDGER', 'CB_LANTERN'], earnedTitles: [ledger, lantern] });
+  const next = reopened.recordEnding(second, 'run-2');
+  assert.deepEqual(next.newTitleIds, [lantern.id]);
+  assert.deepEqual(next.codex.unlockedCombos, ['CB_LEDGER', 'CB_LANTERN']);
+  assert.deepEqual(next.codex.unlockedTitles, [ledger.id, lantern.id]);
+  assert.equal(next.codex.reputation, 24);
+  assert.deepEqual(new ReignsCodexStore(storage).readCodex(), { codex: next.codex, warning: null });
+  assert.deepEqual(reopened.recordEnding({ ...second, newTitleIds: next.newTitleIds }, 'run-2'), {
+    codex: next.codex, isNewDeath: false, newTitleIds: [], warning: null,
+  });
+});
+
+test('奇物解锁扣减声望并经冷读确认，不丢失结局回执', () => {
+  const storage = memoryStorage();
+  const store = new SwipeStore(storage, CONTENT, ['RL_LEDGER']);
+  const ending = makeEnding({ activeCombos: ['CB_LEDGER'], earnedTitles: [{ id: 'T_LEDGER', name: '活账本' }] });
+  assert.equal(store.writeRun(makeRun({ ended: ending })), true);
+  const { codex } = store.recordEnding(ending);
+  const bought = { ...codex, reputation: 5, unlockedRelics: ['RL_LEDGER', 'RL_CAMERA'] };
+  assert.deepEqual(store.unlockRelic('RL_CAMERA', 7), { codex: bought, unlocked: true, warning: null });
+  const reopened = new SwipeStore(storage, CONTENT);
+  assert.deepEqual(reopened.readCodex(), { codex: bought, warning: null });
+  assert.deepEqual(reopened.recordEnding(ending), { codex: bought, isNewDeath: false, newTitleIds: [], warning: null });
+});
+
+test('声望不足、重复、非法参数或只读时不写入奇物解锁', () => {
+  const storage = memoryStorage();
+  const store = new SwipeStore(storage, CONTENT, ['RL_LEDGER']);
+  const { codex } = store.recordEnding(makeEnding());
+  let writes = 0;
+  const setItem = storage.setItem;
+  storage.setItem = (key, raw) => { writes += 1; setItem(key, raw); };
+  for (const [id, cost] of [['RL_CAMERA', 13], ['RL_LEDGER', 0], ['', 0], ['RL_CAMERA', -1],
+    ['RL_CAMERA', 1.5], ['RL_CAMERA', Number.MAX_SAFE_INTEGER + 1]]) {
+    assert.deepEqual(store.unlockRelic(id, cost), { codex, unlocked: false, warning: null });
+  }
+  const readOnly = new SwipeStore(storage, CONTENT, [], true);
+  assert.deepEqual(readOnly.unlockRelic('RL_CAMERA', 0), {
+    codex, unlocked: false, warning: '当前为只读模式，无法解锁奇物。',
+  });
+  assert.equal(writes, 0);
+});
+
+for (const failure of ['抛错', '截断', '回读合法 JSON 但内容不匹配', '落盘后回读抛错']) {
+  test(`奇物落盘${failure}时不丢失原图鉴，恢复后只扣费一次`, () => {
+    const storage = memoryStorage();
+    const store = new ReignsCodexStore(storage, ['RL_LEDGER']);
+    const { codex } = store.recordEnding(makeEnding());
+    const { getItem, setItem } = storage;
+    let rejectReadBack = false;
+    storage.setItem = (key, raw) => {
+      if (key !== CODEX) return setItem(key, raw);
+      if (failure === '抛错') throw new Error('quota');
+      if (failure === '截断') return setItem(key, raw.slice(0, -1));
+      if (failure === '回读合法 JSON 但内容不匹配') {
+        return setItem(key, JSON.stringify({ ...JSON.parse(raw), reputation: 1 }));
+      }
+      setItem(key, raw);
+      rejectReadBack = true;
+    };
+    storage.getItem = (key) => {
+      if (key === CODEX && rejectReadBack) throw new Error('read-back failed');
+      return getItem(key);
+    };
+
+    const rejected = store.unlockRelic('RL_CAMERA', 7);
+    assert.equal(rejected.unlocked, false);
+    assert.ok(rejected.warning);
+    assert.deepEqual(rejected.codex, codex);
+    storage.getItem = getItem;
+    const reopened = new ReignsCodexStore(storage);
+    assert.deepEqual(reopened.readCodex(), { codex, warning: null });
+
+    storage.setItem = setItem;
+    const bought = { ...codex, reputation: 5, unlockedRelics: ['RL_LEDGER', 'RL_CAMERA'] };
+    assert.deepEqual(reopened.unlockRelic('RL_CAMERA', 7), { codex: bought, unlocked: true, warning: null });
+    assert.deepEqual(new ReignsCodexStore(storage).readCodex(), { codex: bought, warning: null });
+  });
+}
 
 test('图鉴读写异常返回告警，不能以未确认的写入或空图鉴覆盖已有统计', () => {
   const storage = memoryStorage();
@@ -300,4 +456,41 @@ test('战报挑战拒绝其他协议、含混数字及无效身份字段', () =>
   assert.equal(parseReignsChallengeQuery({ ...header, scene: 'story', seed: '5' }), null);
   assert.equal(parseReignsChallengeQuery({ ...header, seed: '5', identityId: ['ID_MERCHANT'] }), null);
   assert.throws(() => encodeReignsChallengeQuery(Infinity, 'ID_MERCHANT'), RangeError);
+});
+
+test('战报展示主称号和羁绊数量，长称号不挤占羁绊或正文', () => {
+  const painted = new Map();
+  const context = {
+    fillRect() {},
+    get fontSize() { return Number(this.font.match(/(\d+)px/)[1]); },
+    measureText(text) { return { width: [...text].length * this.fontSize }; },
+    fillText(text, x, y, maxWidth = Infinity) {
+      const width = Math.min(this.measureText(text).width, maxWidth);
+      const left = this.textAlign === 'right' ? x - width : x;
+      painted.set(text, { left, right: left + width, y, bottom: y + this.fontSize });
+    },
+  };
+  const canvas = { getContext: () => context };
+  const name = '账本没丢铺子还在'.repeat(3);
+  const ending = makeEnding({
+    earnedTitles: [{ id: 'T_LEDGER', name }, { id: 'T_LANTERN', name: '夜路有光' }],
+    activeCombos: ['CB_LEDGER', 'CB_LANTERN'],
+  });
+  const result = drawReignsReportCard({ createCanvas: () => canvas }, ending, ['账本']);
+  assert.deepEqual([result.width, result.height], [750, 600]);
+  const brand = painted.get(GAME_NAME);
+  const badge = painted.get(`称号：${name}`);
+  const combo = painted.get('本局战报 · 羁绊：2 项');
+  const epitaph = painted.get(ending.epitaph);
+  assert.ok(brand && badge && combo && epitaph);
+  assert.ok(brand.right < combo.left && combo.right <= result.width);
+  assert.ok(badge.left >= 0 && badge.right <= result.width);
+  assert.ok(combo.bottom < badge.y && badge.bottom < epitaph.y);
+  assert.equal(painted.has('称号：夜路有光'), false);
+  assert.equal(painted.has(`身份：${ending.identityTitle}`), true);
+
+  painted.clear();
+  drawReignsReportCard({ createCanvas: () => canvas }, makeEnding(), []);
+  assert.equal([...painted.keys()].some((text) => text.startsWith('称号：') || text.includes('羁绊：')), false);
+  assert.equal(painted.has(ending.epitaph), true);
 });

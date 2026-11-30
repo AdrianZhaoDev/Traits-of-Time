@@ -2,8 +2,8 @@ import { DomainError } from '../game/core/engine/DomainError';
 import { Mulberry32, uniformInt } from '../game/core/engine/RandomSource';
 import { sampleWeighted } from '../game/core/engine/WeightedSampler';
 import type {
-  ActiveCardView, DeathDef, IdentityStarterDef, MegaphoneOverride, ReignsContentBundle,
-  StatDelta, SwipeCardDef, SwipeChoice, SwipeCondition, SwipeRunSnapshot, SwipeStat, SwipeStats,
+  ActiveCardView, DeathDef, IdentityStarterDef, MegaphoneOverride, ReignsContentBundle, StatDelta,
+  SwipeCardDef, SwipeChoice, SwipeCondition, SwipeEndingSummary, SwipeRunSnapshot, SwipeStat, SwipeStats,
 } from './types';
 
 const STATS: readonly SwipeStat[] = ['physique', 'silver', 'network', 'authority'];
@@ -19,7 +19,10 @@ export function evaluateSwipeCondition(
     case 'all': return condition.conditions.every(child => evaluateSwipeCondition(child, run, identity));
     case 'any': return condition.conditions.some(child => evaluateSwipeCondition(child, run, identity));
     case 'not': return !evaluateSwipeCondition(condition.condition, run, identity);
-    case 'has': return run[condition.collection].includes(condition.id);
+    case 'has': {
+      const ids = condition.collection === 'combos' ? run.activeCombos : run[condition.collection];
+      return ids.includes(condition.id);
+    }
     case 'is': {
       const value = condition.field === 'region' ? run.region : condition.field === 'caste' ? identity.caste : identity.id;
       return value === condition.value;
@@ -98,15 +101,52 @@ function cardCount(run: SwipeRunSnapshot, id: string): number {
 }
 
 function hijackFor(card: SwipeCardDef, run: SwipeRunSnapshot) {
-  return card.hijacks?.find(rule => run.relics.includes(rule.relicId));
+  return card.hijacks?.find(rule => run.relics.includes(rule.relicId)
+    && (rule.requiresComboId === undefined || run.activeCombos.includes(rule.requiresComboId))
+    && (!rule.consumeCharge || (run.relicCharges[rule.relicId] ?? 0) > 0));
+}
+
+function checkAndActivateCombos(next: SwipeRunSnapshot, previous: SwipeRunSnapshot, content: ReignsContentBundle): void {
+  for (const combo of content.combos) {
+    if (next.activeCombos.includes(combo.id) || !combo.requireRelics.every(id => next.relics.includes(id))
+      || (combo.requireAnyRelic?.length && !combo.requireAnyRelic.some(id => next.relics.includes(id)))
+      || (combo.minMegaphoneUses !== undefined && next.usedMegaphoneCount < combo.minMegaphoneUses)) continue;
+
+    if (next.activeCombos === previous.activeCombos) next.activeCombos = [...previous.activeCombos];
+    next.activeCombos.push(combo.id);
+    if (!next.earnedTitleIds.includes(combo.titleId)) {
+      if (next.earnedTitleIds === previous.earnedTitleIds) next.earnedTitleIds = [...previous.earnedTitleIds];
+      next.earnedTitleIds.push(combo.titleId);
+    }
+    for (const id of combo.injectCardIds) {
+      if (next.pendingInjectedCards.includes(id)) continue;
+      if (next.pendingInjectedCards === previous.pendingInjectedCards) next.pendingInjectedCards = [...previous.pendingInjectedCards];
+      next.pendingInjectedCards.push(id);
+    }
+    if (combo.effects?.bonusRelicCharges) {
+      for (const [id, bonus] of Object.entries(combo.effects.bonusRelicCharges)) {
+        if (!next.relics.includes(id)) continue;
+        const charges = content.relics.find(relic => relic.id === id)?.passiveHooks?.charges;
+        if (!charges) continue;
+        const current = next.relicCharges[id] ?? 0;
+        const charged = Math.min(charges.max, current + bonus);
+        if (charged === current) continue;
+        if (next.relicCharges === previous.relicCharges) next.relicCharges = { ...previous.relicCharges };
+        next.relicCharges[id] = charged;
+      }
+    }
+    const toast = `激活羁绊「${combo.name}」。`;
+    next.lastOutcomeToast = next.lastOutcomeToast ? `${next.lastOutcomeToast}\n${toast}` : toast;
+  }
 }
 
 function drawCard(next: SwipeRunSnapshot, identity: IdentityStarterDef, content: ReignsContentBundle): void {
   const schedule = content.manifest.boss_schedule;
   const boss = schedule.find(entry => entry.turn === next.turn);
+  const scheduled = boss && cardById(boss.card_id, content);
   let id: string;
-  if (boss) {
-    id = cardById(boss.card_id, content).id;
+  if (scheduled && !scheduled.isGolden) {
+    id = scheduled.id;
   } else if (next.pendingInjectedCards.length > 0) {
     id = cardById(next.pendingInjectedCards[0], content).id;
     next.pendingInjectedCards = next.pendingInjectedCards.slice(1);
@@ -114,7 +154,7 @@ function drawCard(next: SwipeRunSnapshot, identity: IdentityStarterDef, content:
     const candidates: Array<{ id: string; weight: number; cooling: boolean }> = [];
     let hasReadyCard = false;
     for (const card of content.cards) {
-      if (card.isBoss || card.weight <= 0 || (card.act !== undefined && card.act !== next.act)
+      if (card.isBoss || card.isGolden === true || card.weight <= 0 || (card.act !== undefined && card.act !== next.act)
         || (card.region !== undefined && card.region !== next.region)
         || (card.maxPerRun !== undefined && cardCount(next, card.id) >= card.maxPerRun)
         || schedule.some(entry => entry.card_id === card.id)
@@ -158,32 +198,51 @@ function addDelta(target: StatDelta, source: StatDelta): void {
 
 interface CardModifiers {
   negativeScale: number;
-  shieldBonus: StatDelta | undefined;
+  positiveScale: number | undefined;
+  choiceBonus: StatDelta | undefined;
   periodicDelta: StatDelta | undefined;
   periodicToast: string;
 }
 
 function modifiersFor(run: SwipeRunSnapshot, card: SwipeCardDef, content: ReignsContentBundle): CardModifiers {
   let negativeScale = 1;
-  let shieldBonus: StatDelta | undefined;
+  let positiveScale: number | undefined;
+  let choiceBonus: StatDelta | undefined;
   let periodicDelta: StatDelta | undefined;
   let periodicToast = '';
   for (const id of run.relics) {
     const hooks = content.relics.find(relic => relic.id === id)?.passiveHooks;
     if (!hooks) continue;
-    const { guardTag, lowStatShield, everyNCards } = hooks;
+    const { guardTag, boostTag, lowStatShield, everyNCards } = hooks;
     if (guardTag && card.tags.includes(guardTag.tag)) negativeScale *= guardTag.scaleNegativeDelta;
+    if (boostTag && card.tags.includes(boostTag.tag)) {
+      positiveScale = (positiveScale ?? 1) * boostTag.scalePositiveDelta;
+      if (boostTag.bonusDelta) addDelta(choiceBonus ??= {}, boostTag.bonusDelta);
+    }
     if (lowStatShield && run.stats[lowStatShield.stat] <= lowStatShield.max
       && lowStatShield.blockTags.some(tag => card.tags.includes(tag))) {
       negativeScale = 0;
-      addDelta(shieldBonus ??= {}, lowStatShield.bonusDelta);
+      addDelta(choiceBonus ??= {}, lowStatShield.bonusDelta);
     }
     if (everyNCards && run.turn % everyNCards.interval === 0) {
       addDelta(periodicDelta ??= {}, everyNCards.delta);
       if (everyNCards.toast) periodicToast += `\n${everyNCards.toast}`;
     }
   }
-  return { negativeScale, shieldBonus, periodicDelta, periodicToast };
+  for (const { id, effects } of content.combos) {
+    if (!effects || !run.activeCombos.includes(id)) continue;
+    if (effects.guardTags) {
+      for (const guard of effects.guardTags) {
+        if (card.tags.includes(guard.tag)) negativeScale *= guard.scaleNegativeDelta;
+      }
+    }
+    if (effects.boostTags) {
+      for (const boost of effects.boostTags) {
+        if (card.tags.includes(boost.tag)) positiveScale = (positiveScale ?? 1) * boost.scalePositiveDelta;
+      }
+    }
+  }
+  return { negativeScale, positiveScale, choiceBonus, periodicDelta, periodicToast };
 }
 
 function clamp(value: number): number {
@@ -201,7 +260,9 @@ function settleDelta(
   for (const stat of STATS) {
     const before = stats[stat];
     const raw = delta[stat] ?? 0;
-    const choiceDelta = (raw < 0 ? raw * modifiers.negativeScale : raw) + (modifiers.shieldBonus?.[stat] ?? 0);
+    const scaled = raw < 0 ? raw * modifiers.negativeScale : raw > 0 && modifiers.positiveScale !== undefined
+      ? Math.max(1, Math.round(raw * modifiers.positiveScale)) : raw;
+    const choiceDelta = scaled + (modifiers.choiceBonus?.[stat] ?? 0);
     const afterChoice = clamp(before + choiceDelta);
     const after = clamp(afterChoice + (modifiers.periodicDelta?.[stat] ?? 0));
     const change = after - before;
@@ -237,11 +298,48 @@ function deathFor(choice: SwipeChoice, stats: SwipeStats, content: ReignsContent
   }
 }
 
+function rechargeMegaphone(next: SwipeRunSnapshot, content: ReignsContentBundle): void {
+  const { chargeIntervalCards, crisisLowThreshold, crisisHighThreshold, maxCharge } = content.megaphone;
+  if (next.megaphoneCharge >= maxCharge) return;
+  let effectiveInterval = chargeIntervalCards;
+  for (const { id, effects } of content.combos) {
+    const override = effects?.megaphoneChargeIntervalOverride;
+    if (override !== undefined && next.activeCombos.includes(id)) effectiveInterval = Math.min(effectiveInterval, override);
+  }
+  next.megaphoneChargeProgress++;
+  if (next.megaphoneChargeProgress >= effectiveInterval
+    || STATS.some(stat => next.stats[stat] <= crisisLowThreshold || next.stats[stat] >= crisisHighThreshold)) {
+    next.megaphoneCharge++;
+    next.megaphoneChargeProgress = 0;
+  }
+}
+
+function evaluateTitles(
+  run: SwipeRunSnapshot, identity: IdentityStarterDef, victory: boolean, titles: ReignsContentBundle['titles'],
+): SwipeEndingSummary['earnedTitles'] {
+  const earned: SwipeEndingSummary['earnedTitles'] = [];
+  for (const title of titles) {
+    const qualified = title.comboId !== undefined ? run.activeCombos.includes(title.comboId)
+      : (!title.requireVictory || victory) && run.turn >= (title.minTurns ?? 0)
+        && run.usedMegaphoneCount >= (title.minMegaphoneUses ?? 0)
+        && evaluateSwipeCondition(title.condition, run, identity);
+    if (qualified && !earned.some(entry => entry.id === title.id)) earned.push({ id: title.id, name: title.name });
+  }
+  return earned;
+}
+
 function endRun(
-  next: SwipeRunSnapshot, identity: IdentityStarterDef, death: DeathDef, victory: boolean,
+  next: SwipeRunSnapshot, identity: IdentityStarterDef, death: DeathDef, victory: boolean, content: ReignsContentBundle,
 ): SwipeRunSnapshot {
   next.currentCardId = null;
   next.megaphoneActiveThisCard = false;
+  const earnedTitles = evaluateTitles(next, identity, victory, content.titles);
+  const previousTitleIds = next.earnedTitleIds;
+  for (const { id } of earnedTitles) {
+    if (next.earnedTitleIds.includes(id)) continue;
+    if (next.earnedTitleIds === previousTitleIds) next.earnedTitleIds = [...previousTitleIds];
+    next.earnedTitleIds.push(id);
+  }
   next.ended = {
     victory,
     deathId: death.id,
@@ -252,9 +350,12 @@ function endRun(
     finalYear: next.year,
     identityTitle: identity.title,
     relicIds: next.relics,
+    activeCombos: [...next.activeCombos],
+    earnedTitles,
+    newTitleIds: [],
     finalStats: next.stats,
-    // 每结算一张牌获得一点声望；通关再奖励一局的牌数。
-    reputationEarned: next.turn + (victory ? next.totalTurns : 0),
+    // 每张已结算的牌一点声望，通关另给一局的牌数，每个羁绊再加 15 点。
+    reputationEarned: next.turn + (victory ? next.totalTurns : 0) + 15 * next.activeCombos.length,
     isNewDeath: false,
   };
   return next;
@@ -288,8 +389,12 @@ export class SwipeEngine {
       year: identity.startYear,
       stats: { ...identity.initialStats },
       relics,
+      relicCharges: {},
+      activeCombos: [],
+      earnedTitleIds: [],
       flags: [],
       megaphoneCharge: content.megaphone.initialCharge,
+      megaphoneChargeProgress: 0,
       megaphoneActiveThisCard: false,
       usedMegaphoneCount: 0,
       cardHistory: [],
@@ -317,10 +422,12 @@ export class SwipeEngine {
     };
     return {
       card,
+      isGolden: Boolean(card.isGolden),
       left: preview(hijack?.side === 'left' ? hijack.overrideChoice : card.left),
       right: preview(hijack?.side === 'right' ? hijack.overrideChoice : card.right),
       activeHijack: hijack && relic ? {
         relicId: relic.id, relicName: relic.name, side: hijack.side, banner: hijack.hintBanner,
+        consumesCharge: hijack.consumeCharge, chargeLabel: relic.passiveHooks?.charges?.label,
       } : null,
       megaphoneActive: run.megaphoneActiveThisCard,
       canUseMegaphone: run.megaphoneCharge > 0,
@@ -331,7 +438,10 @@ export class SwipeEngine {
 
   static pickDraftRelic(run: SwipeRunSnapshot, relicId: string, content: ReignsContentBundle): SwipeRunSnapshot {
     if (run.ended || !run.draftOffers?.includes(relicId) || run.relics.includes(relicId)) return run;
-    const next = { ...run, relics: [...run.relics, relicId], draftOffers: null };
+    const next: SwipeRunSnapshot = { ...run, relics: [...run.relics, relicId], draftOffers: null };
+    const charges = content.relics.find(relic => relic.id === relicId)?.passiveHooks?.charges;
+    if (charges) next.relicCharges = { ...run.relicCharges, [relicId]: charges.initial };
+    checkAndActivateCombos(next, run, content);
     if (next.currentCardId === null) {
       const identity = identityFor(next, content);
       if (next.turn === 0) syncTurn(next, 1, identity, content);
@@ -365,27 +475,28 @@ export class SwipeEngine {
       next.megaphoneCharge--;
       next.usedMegaphoneCount++;
     }
+    if (hijack?.side === side && hijack.consumeCharge) {
+      const id = hijack.relicId;
+      next.relicCharges = { ...run.relicCharges, [id]: Math.max(0, (run.relicCharges[id] ?? 0) - 1) };
+    }
     next.lastOutcomeDelta = settleDelta(choice.delta, run.stats, modifiers, next.stats);
     next.lastOutcomeToast = choice.resultText + modifiers.periodicToast;
     next.flags = updateFlags(run.flags, choice);
     if (choice.injectCardIds?.length) next.pendingInjectedCards = [...run.pendingInjectedCards, ...choice.injectCardIds];
+    checkAndActivateCombos(next, run, content);
 
     const death = deathFor(choice, next.stats, content);
-    if (death) return endRun(next, identity, death, false);
+    if (death) return endRun(next, identity, death, false, content);
 
     const finished = next.turn >= next.totalTurns;
-    const { chargeIntervalCards, crisisLowThreshold, crisisHighThreshold, maxCharge } = content.megaphone;
     if (!usesMegaphone) {
       if (!finished && run.megaphoneActiveThisCard) next.megaphoneCharge--;
-      if (next.turn % chargeIntervalCards === 0
-        || STATS.some(stat => next.stats[stat] <= crisisLowThreshold || next.stats[stat] >= crisisHighThreshold)) {
-        next.megaphoneCharge = Math.min(maxCharge, next.megaphoneCharge + 1);
-      }
+      rechargeMegaphone(next, content);
     }
     if (finished) {
       const victory = content.deaths.find(entry => entry.triggerEdge === 'victory');
       if (!victory) throw new DomainError('REIGNS_MISSING_VICTORY');
-      return endRun(next, identity, victory, true);
+      return endRun(next, identity, victory, true, content);
     }
 
     syncTurn(next, next.turn + 1, identity, content);

@@ -1,6 +1,6 @@
 import { SwipeEngine } from './engine';
 import type {
-  ReignsContentBundle, SaveReadStatus, SwipeAppSnapshot, SwipeControllerPort,
+  ReignsCodexSnapshot, ReignsContentBundle, SaveReadStatus, SwipeAppSnapshot, SwipeControllerPort,
   SwipeOverlay, SwipeRunSnapshot, SwipeStorePort, SwipeUiEvent,
 } from './types';
 
@@ -16,6 +16,16 @@ const SAVE_NOTICE: Record<SaveReadStatus, string> = {
   unavailable: '暂时无法读取本机存档，请检查存储权限后重试。',
 };
 
+function readOnlyRun(run: SwipeRunSnapshot | null, codex: ReignsCodexSnapshot): SwipeRunSnapshot | null {
+  if (!run?.ended) return run;
+  const ending = run.ended;
+  const newTitleIds: string[] = [];
+  for (const { id } of ending.earnedTitles) {
+    if (!codex.unlockedTitles.includes(id)) newTitleIds.push(id);
+  }
+  return { ...run, ended: { ...ending, newTitleIds, isNewDeath: !codex.unlockedDeaths.includes(ending.deathId) } };
+}
+
 export class SwipeController implements SwipeControllerPort {
   private state: SwipeAppSnapshot;
   private readonly listeners = new Set<Listener>();
@@ -29,7 +39,8 @@ export class SwipeController implements SwipeControllerPort {
     this.state = {
       screen: 'home', overlay: null, saveStatus: status, readOnlyReason,
       notice: readOnlyReason ?? warning ?? SAVE_NOTICE[status], busy: false,
-      rolledIdentity: null, run, activeCard: null, selectedRelicDetailId: null, codex, content,
+      rolledIdentity: null, run: readOnlyReason !== null ? readOnlyRun(run, codex) : run,
+      activeCard: null, selectedRelicDetailId: null, codex, content,
     };
   }
 
@@ -91,6 +102,24 @@ export class SwipeController implements SwipeControllerPort {
 
   useMegaphoneChoice(): void {
     this.resolveChoice('megaphone');
+  }
+
+  unlockRelic(relicId: string): void {
+    const { readOnlyReason, saveStatus, codex, content } = this.state;
+    if (readOnlyReason !== null) { this.notify(readOnlyReason); return; }
+    if (this.storageBlocked || saveStatus === 'unavailable') { this.blockStorage(); return; }
+    const relic = content.relics.find(entry => entry.id === relicId);
+    if (!relic) { this.notify('找不到这件词条。'); return; }
+    if (codex.unlockedRelics.includes(relicId)) { this.notify('这件词条已解锁。'); return; }
+    const cost = relic.unlockCost;
+    if (codex.reputation < cost) { this.notify(`声望不足，解锁需要 ${cost} 点声望。`); return; }
+
+    const result = this.store.unlockRelic(relicId, cost);
+    if (result.warning !== null || !result.unlocked) {
+      this.notify(result.warning ?? '未能解锁词条，请重新读取本机图鉴。');
+      return;
+    }
+    this.update({ codex: result.codex, notice: `已解锁「${relic.name}」。` }, { kind: 'relic_unlocked', relicId, cost });
   }
 
   openRelicDetail(relicId: string): void {
@@ -164,7 +193,8 @@ export class SwipeController implements SwipeControllerPort {
     this.resetSelection();
     const restoreGame = screen !== 'home' && status === 'ready' && run && (readOnlyReason === null || run.ended);
     this.update({
-      screen: restoreGame ? 'game' : 'home', rolledIdentity: null, saveStatus: status, run, codex,
+      screen: restoreGame ? 'game' : 'home', rolledIdentity: null, saveStatus: status,
+      run: readOnlyReason !== null ? readOnlyRun(run, codex) : run, codex,
       notice: readOnlyReason ?? warning ?? SAVE_NOTICE[status],
     });
   }
@@ -228,16 +258,21 @@ export class SwipeController implements SwipeControllerPort {
       const recorded = this.store.recordEnding(ending);
       codex = recorded.codex;
       notice = recorded.warning ?? '';
-      run = { ...run, ended: { ...ending, isNewDeath: recorded.isNewDeath } };
+      run = { ...run, ended: { ...ending, isNewDeath: recorded.isNewDeath, newTitleIds: recorded.newTitleIds } };
       followup = ending.victory ? { kind: 'victory' } : { kind: 'died', deathId: ending.deathId };
     } else if (run.currentCardId !== null && run.cardHistory.length !== this.state.run?.cardHistory.length) {
       followup = { kind: 'card_drawn', cardId: run.currentCardId, act: run.act, region: run.region };
     }
     this.resetSelection();
-    this.update({ screen: 'game', saveStatus: 'ready', notice, rolledIdentity: null, run, codex }, event, followup);
+    const previousComboCount = this.state.run?.activeCombos.length ?? 0;
+    const snapshot = this.update({ screen: 'game', saveStatus: 'ready', notice, rolledIdentity: null, run, codex }, event, followup);
+    for (let index = previousComboCount; index < run.activeCombos.length; index++) {
+      const combo = snapshot.content.combos.find(entry => entry.id === run.activeCombos[index]);
+      if (combo) this.emit(snapshot, { kind: 'combo_activated', comboId: combo.id, comboName: combo.name, titleId: combo.titleId });
+    }
   }
 
-  private update(patch: Partial<SwipeAppSnapshot>, event: SwipeUiEvent | null = null, followup?: SwipeUiEvent): void {
+  private update(patch: Partial<SwipeAppSnapshot>, event: SwipeUiEvent | null = null, followup?: SwipeUiEvent): SwipeAppSnapshot {
     const next = { ...this.state, ...patch };
     const layer = this.layers[this.layers.length - 1];
     const run = next.screen === 'game' ? next.run : null;
@@ -248,7 +283,12 @@ export class SwipeController implements SwipeControllerPort {
       next.activeCard = run ? SwipeEngine.buildActiveCardView(run, next.content) : null;
     }
     this.state = next;
-    for (const listener of this.listeners) listener(next, event);
-    if (followup) for (const listener of this.listeners) listener(next, followup);
+    this.emit(next, event);
+    if (followup) this.emit(next, followup);
+    return next;
+  }
+
+  private emit(snapshot: SwipeAppSnapshot, event: SwipeUiEvent | null): void {
+    for (const listener of this.listeners) listener(snapshot, event);
   }
 }

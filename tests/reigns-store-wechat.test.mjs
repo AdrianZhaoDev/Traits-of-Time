@@ -49,6 +49,11 @@ function makeRun(overrides = {}) {
     pendingInjectedCards: ['C_TRADE'],
     currentCardId: 'C_MARKET',
     draftOffers: null,
+    draftRerolledThisOffer: false,
+    revivedOnce: false,
+    pendingRevive: null,
+    doubleReputationClaimed: false,
+    challengeSource: null,
     lastOutcomeToast: '卖掉一篓盐。',
     lastOutcomeDelta: { silver: 5 },
     ended: null,
@@ -113,7 +118,7 @@ test('快照交替写入，重开后选择最高代次，读取不会暴露可�
   const previousA = storage.getItem(SLOT_A);
   assert.equal(storage.getItem(SLOT_B), null);
 
-  const b = makeRun({ turn: 3, currentCardId: 'C_TRADE' });
+  const b = makeRun({ turn: 3, currentCardId: 'C_TRADE', revivedOnce: true });
   const reopened = new SwipeStore(storage, CONTENT);
   assert.equal(reopened.writeRun(b), true);
   assert.equal(storage.getItem(SLOT_A), previousA);
@@ -123,7 +128,7 @@ test('快照交替写入，重开后选择最高代次，读取不会暴露可�
   loaded.run.stats.silver = 0;
   assert.equal(reopened.readRun().run.stats.silver, b.stats.silver);
 
-  const c = makeRun({ turn: 4, currentCardId: null, draftOffers: ['RL_CAMERA'] });
+  const c = makeRun({ turn: 4, currentCardId: null, draftOffers: ['RL_CAMERA'], draftRerolledThisOffer: true });
   assert.equal(reopened.writeRun(c), true);
   assert.equal(JSON.parse(storage.getItem(SLOT_A)).generation, 3);
   assert.equal(JSON.parse(storage.getItem(SLOT_B)).generation, 2);
@@ -157,6 +162,78 @@ test('对局存档严格检查奇物次数、羁绊、称号和蓄力进度', ()
     format: 1, generation: 2, contentVersion: CONTENT, run: invalid, checksum: sha256Json(invalid),
   }));
   assert.deepEqual(new SwipeStore(storage, CONTENT).readRun(), { status: 'ready', run });
+});
+
+test('对局快照校验 Phase 3 必填字段，以及复活和挑战的可选字段', () => {
+  const storage = memoryStorage();
+  const store = new SwipeStore(storage, CONTENT);
+  const pendingRevive = { deathId: 'D_SILVER_MIN', deathName: '家资耗尽', epitaph: '没有熬过这年冬天。' };
+  const run = makeRun({ currentCardId: null, pendingRevive, challengeSource: { seed: 0 } });
+  assert.equal(store.writeRun(run), true);
+  const ready = { status: 'ready', run };
+  assert.deepEqual(new SwipeStore(storage, CONTENT).readRun(), ready);
+
+  let priorSlot = null;
+  for (const [field, value] of [
+    ['draftRerolledThisOffer', undefined], ['draftRerolledThisOffer', 1],
+    ['revivedOnce', undefined], ['revivedOnce', 'false'],
+    ['doubleReputationClaimed', undefined], ['doubleReputationClaimed', null],
+    ['pendingRevive', undefined], ['pendingRevive', []], ['pendingRevive', {}],
+    ['pendingRevive', { ...pendingRevive, deathId: 123 }],
+    ['pendingRevive', { ...pendingRevive, deathName: null }],
+    ['pendingRevive', { ...pendingRevive, epitaph: false }],
+    ['pendingRevive', { ...pendingRevive, triggerStat: 'luck' }],
+    ['pendingRevive', { ...pendingRevive, triggerEdge: 'zero' }],
+    ['challengeSource', undefined], ['challengeSource', []], ['challengeSource', {}],
+    ['challengeSource', { seed: -1 }], ['challengeSource', { seed: 0.5 }], ['challengeSource', { seed: '0' }],
+    ['challengeSource', { seed: Number.MAX_SAFE_INTEGER + 1 }],
+    ['challengeSource', { seed: 0, identityId: '' }], ['challengeSource', { seed: 0, identityId: null }],
+    ['challengeSource', { seed: 0, identityId: 1 }],
+  ]) {
+    const detail = `${field}: ${JSON.stringify(value)}`;
+    const invalid = { ...run, [field]: value };
+    assert.equal(store.writeRun(invalid), false, detail);
+    assert.equal(storage.getItem(SLOT_B), priorSlot, detail);
+    // Drop undefined before hashing so rejection on cold load is due to shape, not checksum.
+    const persisted = JSON.parse(JSON.stringify(invalid));
+    priorSlot = JSON.stringify({
+      format: 1, generation: 2, contentVersion: CONTENT, run: persisted, checksum: sha256Json(persisted),
+    });
+    storage.setItem(SLOT_B, priorSlot);
+    assert.deepEqual(new SwipeStore(storage, CONTENT).readRun(), ready, detail);
+  }
+});
+
+test('待复活状态和挑战来源在两个存档槽中交替写入并可冷读', () => {
+  const storage = memoryStorage();
+  const store = new SwipeStore(storage, CONTENT);
+  const a = makeRun({
+    currentCardId: null,
+    pendingRevive: { deathId: 'D_SILVER_MIN', deathName: '家资耗尽', epitaph: '没有熬过这年冬天。',
+      triggerStat: 'silver', triggerEdge: 'min' },
+    challengeSource: { seed: Number.MAX_SAFE_INTEGER, identityId: 'ID_MERCHANT' },
+  });
+  const b = makeRun({
+    runId: 'run-2', turn: 3, currentCardId: null,
+    pendingRevive: { deathId: 'D_LOST', deathName: '错过归期', epitaph: '没能走回家。', triggerEdge: 'card' },
+    challengeSource: { seed: 0 },
+  });
+  assert.equal(store.writeRun(a), true);
+  const slotA = storage.getItem(SLOT_A);
+  assert.deepEqual(new SwipeStore(storage, CONTENT).readRun(), { status: 'ready', run: a });
+  assert.equal(store.writeRun(b), true);
+  assert.equal(storage.getItem(SLOT_A), slotA);
+  assert.equal(JSON.parse(storage.getItem(SLOT_B)).generation, 2);
+  assert.deepEqual(new SwipeStore(storage, CONTENT).readRun(), { status: 'ready', run: b });
+
+  const c = makeRun({ ...b, pendingRevive: null, revivedOnce: true, ended: makeEnding(), doubleReputationClaimed: true });
+  const slotB = storage.getItem(SLOT_B);
+  assert.equal(store.writeRun(c), true);
+  assert.equal(JSON.parse(storage.getItem(SLOT_A)).generation, 3);
+  assert.equal(storage.getItem(SLOT_B), slotB);
+  assert.deepEqual(new SwipeStore(storage, CONTENT).readRun(), { status: 'ready', run: c });
+  storage.setItem(SLOT_A, '{');
+  assert.deepEqual(new SwipeStore(storage, CONTENT).readRun(), { status: 'ready', run: b });
 });
 
 test('校验和错误或截断可回退；两槽都损坏时必须确认才能重开', () => {
@@ -303,6 +380,32 @@ test('旧版 v1 图鉴补齐两类集合，保留声望、死因及结局回执'
   assert.deepEqual(store.readCodex().codex, { ...codex, unlockedTitles: ['T_LEDGER'] });
 });
 
+test('Phase 2 图鉴无双倍声望回执也能读取，首次领取保留原图鉴和结局回执', () => {
+  const storage = memoryStorage();
+  const codex = {
+    version: 1, runsCompleted: 4, victories: 1, bestTurns: 83, totalTurns: 171, reputation: 73,
+    unlockedDeaths: ['D_SILVER_MIN'], unlockedRelics: ['RL_LEDGER'],
+    unlockedCombos: ['CB_LEDGER'], unlockedTitles: ['T_LEDGER'],
+  };
+  const runId = 'run-phase-2';
+  const hash = sha256Json(makeEnding());
+  const receipt = { lastRecordedRunId: runId, lastEndingHash: hash, recordedEndings: [{ runId, hash }] };
+  const raw = JSON.stringify({ ...codex, ...receipt, legacyMetadata: true });
+  storage.setItem(CODEX, raw);
+
+  const store = new ReignsCodexStore(storage);
+  assert.deepEqual(store.readCodex(), { codex, warning: null });
+  assert.equal(storage.getItem(CODEX), raw);
+
+  const earned = { ...codex, reputation: 85 };
+  assert.deepEqual(store.claimBonusReputation(runId, 12), { codex: earned, claimed: true, warning: null });
+  const reopened = new ReignsCodexStore(storage);
+  assert.deepEqual(reopened.readCodex(), { codex: earned, warning: null });
+  assert.deepEqual(reopened.recordEnding(makeEnding(), runId), {
+    codex: earned, isNewDeath: false, newTitleIds: [], warning: null,
+  });
+});
+
 test('结局将羁绊和称号去重入册，重复战报不冒领声望或新称号', () => {
   const storage = memoryStorage();
   const ledger = { id: 'T_LEDGER', name: '活账本' };
@@ -357,27 +460,109 @@ test('声望不足、重复、非法参数或只读时不写入奇物解锁', ()
   assert.equal(writes, 0);
 });
 
+test('双倍声望经回读持久化，不修改现有统计或结局回执', () => {
+  const storage = memoryStorage();
+  const store = new SwipeStore(storage, CONTENT, ['RL_LEDGER']);
+  const ending = makeEnding({ activeCombos: ['CB_LEDGER'], earnedTitles: [{ id: 'T_LEDGER', name: '活账本' }] });
+  const run = makeRun({ currentCardId: null, ended: ending });
+  assert.equal(store.writeRun(run), true);
+  const { codex } = store.recordEnding(ending);
+  const before = JSON.parse(storage.getItem(CODEX));
+  assert.equal(before.lastRecordedRunId, run.runId);
+
+  const earned = { ...codex, reputation: 24 };
+  assert.deepEqual(store.claimBonusReputation(run.runId, 12), { codex: earned, claimed: true, warning: null });
+  assert.deepEqual(JSON.parse(storage.getItem(CODEX)), {
+    ...before, reputation: 24, claimedBonusRunIds: [run.runId],
+  });
+  const reopened = new SwipeStore(storage, CONTENT);
+  assert.deepEqual(reopened.readCodex(), { codex: earned, warning: null });
+  assert.deepEqual(reopened.recordEnding(ending), { codex: earned, isNewDeath: false, newTitleIds: [], warning: null });
+});
+
+test('同一局不能重复领取，不同局可领取，结局记账和奇物解锁不会覆盖回执', () => {
+  const storage = memoryStorage();
+  const store = new ReignsCodexStore(storage);
+  const first = store.claimBonusReputation('run-1', 3);
+  assert.equal(first.claimed, true);
+  assert.equal(first.codex.reputation, 3);
+  const firstRaw = storage.getItem(CODEX);
+  assert.deepEqual(store.claimBonusReputation('run-1', 10), { codex: first.codex, claimed: false, warning: null });
+  assert.equal(storage.getItem(CODEX), firstRaw);
+
+  const reopened = new ReignsCodexStore(storage);
+  assert.equal(reopened.recordEnding(makeEnding(), 'run-2').codex.reputation, 15);
+  const bought = reopened.unlockRelic('RL_CAMERA', 2);
+  assert.equal(bought.unlocked, true);
+  const earned = { ...bought.codex, reputation: 17 };
+  assert.deepEqual(reopened.claimBonusReputation('run-2', 4), { codex: earned, claimed: true, warning: null });
+  const cold = new ReignsCodexStore(storage);
+  for (const runId of ['run-1', 'run-2']) {
+    assert.deepEqual(cold.claimBonusReputation(runId, 10), { codex: earned, claimed: false, warning: null });
+  }
+});
+
+test('图鉴最多保留最近 64 局的双倍声望回执', () => {
+  const storage = memoryStorage();
+  const store = new ReignsCodexStore(storage);
+  const runIds = Array.from({ length: 65 }, (_, index) => `run-${index}`);
+  for (const runId of runIds) assert.equal(store.claimBonusReputation(runId, 1).claimed, true);
+  assert.deepEqual(JSON.parse(storage.getItem(CODEX)).claimedBonusRunIds, runIds.slice(1));
+  const reopened = new ReignsCodexStore(storage);
+  const duplicate = reopened.claimBonusReputation(runIds[1], 1);
+  assert.equal(duplicate.claimed, false);
+  assert.equal(duplicate.warning, null);
+  assert.equal(duplicate.codex.reputation, 65);
+});
+
+test('双倍声望在只读、非法参数或超过声望上限时不写入', () => {
+  const storage = memoryStorage();
+  const store = new SwipeStore(storage, CONTENT);
+  const { codex } = store.recordEnding(makeEnding());
+  let writes = 0;
+  const setItem = storage.setItem;
+  storage.setItem = (key, raw) => { writes += 1; setItem(key, raw); };
+  for (const [runId, amount] of [
+    ['', 12], [null, 12], [1, 12], ['run-1', 0], ['run-1', -1], ['run-1', 1.5],
+    ['run-1', NaN], ['run-1', Infinity], ['run-1', '12'], ['run-1', Number.MAX_SAFE_INTEGER + 1],
+  ]) {
+    assert.deepEqual(store.claimBonusReputation(runId, amount), { codex, claimed: false, warning: null });
+  }
+  const overflow = store.claimBonusReputation('run-1', Number.MAX_SAFE_INTEGER);
+  assert.equal(overflow.claimed, false);
+  assert.deepEqual(overflow.codex, codex);
+  assert.ok(overflow.warning);
+  const readOnly = new SwipeStore(storage, CONTENT, [], true);
+  assert.deepEqual(readOnly.claimBonusReputation('run-1', 12), {
+    codex, claimed: false, warning: '当前为只读模式，无法领取双倍声望。',
+  });
+  assert.equal(writes, 0);
+});
+
+function failCodexWrite(storage, failure, corrupt = (codex) => ({ ...codex, reputation: 1 })) {
+  const { getItem, setItem } = storage;
+  let rejectReadBack = false;
+  storage.setItem = (key, raw) => {
+    if (key !== CODEX) return setItem(key, raw);
+    if (failure === '抛错') throw new Error('quota');
+    if (failure === '截断') return setItem(key, raw.slice(0, -1));
+    if (failure === '回读合法 JSON 但内容不匹配') return setItem(key, JSON.stringify(corrupt(JSON.parse(raw))));
+    setItem(key, raw);
+    rejectReadBack = true;
+  };
+  storage.getItem = (key) => {
+    if (key === CODEX && rejectReadBack) throw new Error('read-back failed');
+    return getItem(key);
+  };
+  return { getItem, setItem };
+}
+
 for (const failure of ['抛错', '截断', '回读合法 JSON 但内容不匹配', '落盘后回读抛错']) {
   test(`奇物落盘${failure}时不丢失原图鉴，恢复后只扣费一次`, () => {
     const storage = memoryStorage();
     const store = new ReignsCodexStore(storage, ['RL_LEDGER']);
     const { codex } = store.recordEnding(makeEnding());
-    const { getItem, setItem } = storage;
-    let rejectReadBack = false;
-    storage.setItem = (key, raw) => {
-      if (key !== CODEX) return setItem(key, raw);
-      if (failure === '抛错') throw new Error('quota');
-      if (failure === '截断') return setItem(key, raw.slice(0, -1));
-      if (failure === '回读合法 JSON 但内容不匹配') {
-        return setItem(key, JSON.stringify({ ...JSON.parse(raw), reputation: 1 }));
-      }
-      setItem(key, raw);
-      rejectReadBack = true;
-    };
-    storage.getItem = (key) => {
-      if (key === CODEX && rejectReadBack) throw new Error('read-back failed');
-      return getItem(key);
-    };
+    const { getItem, setItem } = failCodexWrite(storage, failure);
 
     const rejected = store.unlockRelic('RL_CAMERA', 7);
     assert.equal(rejected.unlocked, false);
@@ -392,7 +577,52 @@ for (const failure of ['抛错', '截断', '回读合法 JSON 但内容不匹配
     assert.deepEqual(reopened.unlockRelic('RL_CAMERA', 7), { codex: bought, unlocked: true, warning: null });
     assert.deepEqual(new ReignsCodexStore(storage).readCodex(), { codex: bought, warning: null });
   });
+
+  test(`双倍声望落盘${failure}时保留原图鉴和回执，恢复后只领取一次`, () => {
+    const storage = memoryStorage();
+    const store = new ReignsCodexStore(storage, ['RL_LEDGER']);
+    store.recordEnding(makeEnding(), 'run-1');
+    const original = store.claimBonusReputation('run-1', 12);
+    assert.equal(original.claimed, true);
+    const { codex } = original;
+    // A correct balance alone is insufficient: it must be stored with the idempotency receipt.
+    const { getItem, setItem } = failCodexWrite(storage, failure, (data) => ({ ...data, claimedBonusRunIds: [] }));
+
+    const rejected = store.claimBonusReputation('run-2', 5);
+    assert.equal(rejected.claimed, false);
+    assert.ok(rejected.warning);
+    assert.deepEqual(rejected.codex, codex);
+    storage.getItem = getItem;
+    const reopened = new ReignsCodexStore(storage);
+    assert.deepEqual(reopened.readCodex(), { codex, warning: null });
+    storage.setItem = setItem;
+    assert.deepEqual(reopened.claimBonusReputation('run-1', 12), { codex, claimed: false, warning: null });
+
+    const earned = { ...codex, reputation: 29 };
+    assert.deepEqual(reopened.claimBonusReputation('run-2', 5), { codex: earned, claimed: true, warning: null });
+    const cold = new ReignsCodexStore(storage);
+    assert.deepEqual(cold.claimBonusReputation('run-2', 5), { codex: earned, claimed: false, warning: null });
+  });
 }
+
+test('空图鉴的首次双倍声望落盘内容不匹配时，不会被冷读当作已领取', () => {
+  const storage = memoryStorage();
+  const store = new ReignsCodexStore(storage);
+  const { codex } = store.readCodex();
+  const { setItem } = failCodexWrite(storage, '回读合法 JSON 但内容不匹配');
+
+  const rejected = store.claimBonusReputation('run-1', 12);
+  assert.equal(rejected.claimed, false);
+  assert.ok(rejected.warning);
+  assert.deepEqual(rejected.codex, codex);
+  const reopened = new ReignsCodexStore(storage);
+  assert.deepEqual(reopened.readCodex(), { codex, warning: null });
+
+  storage.setItem = setItem;
+  assert.deepEqual(reopened.claimBonusReputation('run-1', 12), {
+    codex: { ...codex, reputation: 12 }, claimed: true, warning: null,
+  });
+});
 
 test('图鉴读写异常返回告警，不能以未确认的写入或空图鉴覆盖已有统计', () => {
   const storage = memoryStorage();

@@ -346,11 +346,6 @@ export class SwipeRenderer {
       offsetX = this.flyAnim.startDx + (targetX - this.flyAnim.startDx) * eased;
       offsetY = this.flyAnim.startDy + 40 * eased;
       flyingSide = this.flyAnim.side;
-      if (t >= 1) {
-        const side = this.flyAnim.side;
-        this.flyAnim = null;
-        this.controller.swipeCard(side);
-      }
     } else if (this.snapAnim) {
       const t = Math.min(1, (now - this.snapAnim.startedAt) / this.snapAnim.durationMs);
       const remain = (1 - t) ** 3;
@@ -418,6 +413,11 @@ export class SwipeRenderer {
     if (this.disposed) return;
     if (this.visible) {
       const now = Date.now();
+      if (this.flyAnim && now - this.flyAnim.startedAt >= this.flyAnim.durationMs) {
+        const side = this.flyAnim.side;
+        this.flyAnim = null;
+        this.controller.swipeCard(side);
+      }
       if (this.pendingRender) {
         this.pendingRender = false;
         this.baseScene = this.view.base(this.state, this.height, this.safeTop, this.safeBottom);
@@ -455,13 +455,14 @@ export class SwipeRenderer {
         context.restore();
       }
 
-      if (this.state.screen === 'game' && this.cardStageEl && this.state.activeCard && !this.state.run?.ended) {
+      const activeCard = this.state.activeCard;
+      if (this.state.screen === 'game' && this.cardStageEl && activeCard && !this.state.run?.ended && !this.state.run?.pendingRevive) {
         const box = this.cardStageEl.layoutBox;
         const drag = this.computeDragVisual(now, box.width);
         drawActiveSwipeCard(
           context,
           { left: box.absoluteX, top: box.absoluteY, width: box.width, height: box.height },
-          this.state.activeCard,
+          activeCard,
           drag,
           this.cssScale,
           this.art,

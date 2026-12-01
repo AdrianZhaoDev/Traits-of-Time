@@ -2,7 +2,7 @@ import { DomainError } from '../game/core/engine/DomainError';
 import { Mulberry32, uniformInt } from '../game/core/engine/RandomSource';
 import { sampleWeighted } from '../game/core/engine/WeightedSampler';
 import type {
-  ActiveCardView, DeathDef, IdentityStarterDef, MegaphoneOverride, ReignsContentBundle, StatDelta,
+  ActiveCardView, DeathDef, IdentityStarterDef, MegaphoneOverride, ReignsChallengeInvite, ReignsContentBundle, StatDelta,
   SwipeCardDef, SwipeChoice, SwipeCondition, SwipeEndingSummary, SwipeRunSnapshot, SwipeStat, SwipeStats,
 } from './types';
 
@@ -59,17 +59,27 @@ function draftRelics(
   content: ReignsContentBundle,
   unlockedRelics: readonly string[],
   rng: Mulberry32,
+  previousOffers?: readonly string[],
 ): string[] {
-  const pool = content.relics.filter(relic => !run.relics.includes(relic.id)
-    && (relic.unlockCost === 0 || unlockedRelics.includes(relic.id)));
-  const offers: string[] = [];
-  for (let i = 0; i < 3 && i < pool.length; i++) {
-    const selected = uniformInt(i, pool.length - 1, rng);
-    const relic = pool[selected];
-    pool[selected] = pool[i];
-    offers.push(relic.id);
+  const pool: string[] = [];
+  let fallback: string[] | undefined;
+  for (const { id, unlockCost } of content.relics) {
+    if (run.relics.includes(id) || (unlockCost !== 0 && !unlockedRelics.includes(id))) continue;
+    if (previousOffers?.includes(id)) (fallback ??= []).push(id);
+    else pool.push(id);
   }
+  const offers: string[] = [];
+  drawRelicOffers(pool, offers, rng);
+  if (fallback && offers.length < 3) drawRelicOffers(fallback, offers, rng);
   return offers;
+}
+
+function drawRelicOffers(pool: string[], offers: string[], rng: Mulberry32): void {
+  for (let i = 0; offers.length < 3 && i < pool.length; i++) {
+    const selected = uniformInt(i, pool.length - 1, rng);
+    offers.push(pool[selected]);
+    pool[selected] = pool[i];
+  }
 }
 
 function syncTurn(next: SwipeRunSnapshot, turn: number, identity: IdentityStarterDef, content: ReignsContentBundle): void {
@@ -333,6 +343,7 @@ function endRun(
 ): SwipeRunSnapshot {
   next.currentCardId = null;
   next.megaphoneActiveThisCard = false;
+  next.pendingRevive = null;
   const earnedTitles = evaluateTitles(next, identity, victory, content.titles);
   const previousTitleIds = next.earnedTitleIds;
   for (const { id } of earnedTitles) {
@@ -361,6 +372,12 @@ function endRun(
   return next;
 }
 
+function endVictory(next: SwipeRunSnapshot, identity: IdentityStarterDef, content: ReignsContentBundle): SwipeRunSnapshot {
+  const victory = content.deaths.find(entry => entry.triggerEdge === 'victory');
+  if (!victory) throw new DomainError('REIGNS_MISSING_VICTORY');
+  return endRun(next, identity, victory, true, content);
+}
+
 /** 规则不持有局内状态；无效命令返回原快照，成功命令返回可独立保存的新快照。 */
 export class SwipeEngine {
   static rollIdentity(seed: number, content: ReignsContentBundle): IdentityStarterDef {
@@ -370,8 +387,10 @@ export class SwipeEngine {
 
   static createInitialRun(
     seed: number, identity: IdentityStarterDef, content: ReignsContentBundle, unlockedRelics: readonly string[],
+    challengeSource: ReignsChallengeInvite | null = null,
   ): SwipeRunSnapshot {
-    const rng = new Mulberry32(seed);
+    // 挑战链接可携带安全整数；用其低 32 位驱动 PRNG，战报保留原始种子。
+    const rng = new Mulberry32(challengeSource === null ? seed : seed >>> 0);
     uniformInt(0, content.identities.length - 1, rng); // 词条抽取延续身份抽取后的随机序列。
     const relics: string[] = [];
     const draftOffers = draftRelics({ relics }, content, unlockedRelics, rng);
@@ -402,6 +421,11 @@ export class SwipeEngine {
       pendingInjectedCards: [],
       currentCardId: null,
       draftOffers,
+      draftRerolledThisOffer: false,
+      revivedOnce: false,
+      pendingRevive: null,
+      doubleReputationClaimed: false,
+      challengeSource,
       lastOutcomeToast: null,
       lastOutcomeDelta: null,
       ended: null,
@@ -409,7 +433,7 @@ export class SwipeEngine {
   }
 
   static buildActiveCardView(run: SwipeRunSnapshot, content: ReignsContentBundle): ActiveCardView | null {
-    if (run.currentCardId === null || run.ended || run.draftOffers) return null;
+    if (run.currentCardId === null || run.ended || run.pendingRevive || run.draftOffers) return null;
     const card = cardById(run.currentCardId, content);
     const hijack = hijackFor(card, run);
     const relic = hijack && content.relics.find(entry => entry.id === hijack.relicId);
@@ -437,7 +461,7 @@ export class SwipeEngine {
   }
 
   static pickDraftRelic(run: SwipeRunSnapshot, relicId: string, content: ReignsContentBundle): SwipeRunSnapshot {
-    if (run.ended || !run.draftOffers?.includes(relicId) || run.relics.includes(relicId)) return run;
+    if (run.ended || run.pendingRevive || !run.draftOffers?.includes(relicId) || run.relics.includes(relicId)) return run;
     const next: SwipeRunSnapshot = { ...run, relics: [...run.relics, relicId], draftOffers: null };
     const charges = content.relics.find(relic => relic.id === relicId)?.passiveHooks?.charges;
     if (charges) next.relicCharges = { ...run.relicCharges, [relicId]: charges.initial };
@@ -451,18 +475,55 @@ export class SwipeEngine {
     return next;
   }
 
+  static rerollDraftOffers(run: SwipeRunSnapshot, content: ReignsContentBundle, unlockedRelics: readonly string[]): SwipeRunSnapshot {
+    if (!run.draftOffers || run.draftRerolledThisOffer || run.ended || run.pendingRevive) return run;
+    const rng = Mulberry32.restore(run.prng);
+    const draftOffers = draftRelics(run, content, unlockedRelics, rng, run.draftOffers);
+    return {
+      ...run, draftOffers, draftRerolledThisOffer: true, prng: rng.exportState(), lastOutcomeToast: '已刷新本轮奇物候选！',
+    };
+  }
+
+  static reviveRun(run: SwipeRunSnapshot, content: ReignsContentBundle): SwipeRunSnapshot {
+    if (!run.pendingRevive || run.revivedOnce || run.ended) return run;
+    const stats = { ...run.stats };
+    const hitBoundary = STATS.some(stat => stats[stat] <= 0 || stats[stat] >= 100);
+    for (const stat of STATS) {
+      const value = stats[stat];
+      stats[stat] = value <= 0 ? 25 : value >= 100 ? 75 : hitBoundary ? value : Math.min(80, Math.max(20, value));
+    }
+    const next: SwipeRunSnapshot = {
+      ...run, stats, revivedOnce: true, pendingRevive: null, megaphoneActiveThisCard: false,
+      megaphoneCharge: Math.min(content.megaphone.maxCharge, run.megaphoneCharge + 1),
+      lastOutcomeToast: '📢 大喇叭时空喊停！指标已拉回安全区并补充 1 格电量。',
+    };
+    const identity = identityFor(next, content);
+    if (next.turn >= next.totalTurns) return endVictory(next, identity, content);
+    // 致死牌已结算；续命直接发下一张，不能重新滑那张牌或停在无牌回合。
+    syncTurn(next, next.turn + 1, identity, content);
+    drawCard(next, identity, content);
+    return next;
+  }
+
+  static finalizePendingDeath(run: SwipeRunSnapshot, content: ReignsContentBundle): SwipeRunSnapshot {
+    if (!run.pendingRevive || run.ended) return run;
+    const { deathId: id, deathName: name, epitaph } = run.pendingRevive;
+    return endRun({ ...run }, identityFor(run, content), { id, name, epitaph }, false, content);
+  }
+
   static activateMegaphone(run: SwipeRunSnapshot, _content: ReignsContentBundle): SwipeRunSnapshot {
-    if (run.ended || run.draftOffers || run.currentCardId === null
+    if (run.ended || run.pendingRevive || run.draftOffers || run.currentCardId === null
       || run.megaphoneCharge <= 0 || run.megaphoneActiveThisCard) return run;
     return { ...run, megaphoneActiveThisCard: true };
   }
 
   // 解锁资格由图鉴维护，不写入局内存档；调用方推进时传入当前已解锁 ID。
-  static resolveChoice(
+  static applyChoice(
     run: SwipeRunSnapshot, side: Side, content: ReignsContentBundle, unlockedRelics: readonly string[] = [],
+    allowPendingRevive = false,
   ): SwipeRunSnapshot {
     const usesMegaphone = side === 'megaphone';
-    if (run.ended || run.draftOffers || run.currentCardId === null
+    if (run.ended || run.pendingRevive || run.draftOffers || run.currentCardId === null
       || (usesMegaphone && (!run.megaphoneActiveThisCard || run.megaphoneCharge <= 0))) return run;
     const card = cardById(run.currentCardId, content);
     const identity = identityFor(run, content);
@@ -486,18 +547,22 @@ export class SwipeEngine {
     checkAndActivateCombos(next, run, content);
 
     const death = deathFor(choice, next.stats, content);
-    if (death) return endRun(next, identity, death, false, content);
+    if (death) {
+      if (!allowPendingRevive || run.revivedOnce || death.triggerEdge === 'victory') {
+        return endRun(next, identity, death, false, content);
+      }
+      const { id: deathId, name: deathName, epitaph, triggerStat, triggerEdge } = death;
+      next.pendingRevive = { deathId, deathName, epitaph, triggerStat, triggerEdge };
+      next.currentCardId = null;
+      return next;
+    }
 
     const finished = next.turn >= next.totalTurns;
     if (!usesMegaphone) {
       if (!finished && run.megaphoneActiveThisCard) next.megaphoneCharge--;
       rechargeMegaphone(next, content);
     }
-    if (finished) {
-      const victory = content.deaths.find(entry => entry.triggerEdge === 'victory');
-      if (!victory) throw new DomainError('REIGNS_MISSING_VICTORY');
-      return endRun(next, identity, victory, true, content);
-    }
+    if (finished) return endVictory(next, identity, content);
 
     syncTurn(next, next.turn + 1, identity, content);
     if (content.manifest.relic_draft_turns.includes(next.turn)) {
@@ -505,6 +570,7 @@ export class SwipeEngine {
       const offers = draftRelics(next, content, unlockedRelics, rng);
       if (offers.length > 0) {
         next.draftOffers = offers;
+        next.draftRerolledThisOffer = false;
         next.currentCardId = null;
         next.prng = rng.exportState();
         return next;
@@ -513,4 +579,7 @@ export class SwipeEngine {
     drawCard(next, identity, content);
     return next;
   }
+
+  // 保留现有引擎调用方的入口，两个名称共用同一结算规则。
+  static resolveChoice = SwipeEngine.applyChoice;
 }

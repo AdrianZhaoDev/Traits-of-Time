@@ -1,12 +1,13 @@
 import { sha256Json } from '../game/core/persistence/JsonDigest';
 import type {
-  ReignsCodexSnapshot, SaveReadStatus, StatDelta, SwipeEndingSummary,
-  SwipeRunSnapshot, SwipeStats, SwipeStoragePort, SwipeStorePort,
+  PendingReviveState, ReignsChallengeInvite, ReignsCodexSnapshot, SaveReadStatus, StatDelta,
+  SwipeEndingSummary, SwipeRunSnapshot, SwipeStat, SwipeStats, SwipeStoragePort, SwipeStorePort,
 } from './types';
 
 const RUN_KEYS = ['reigns-ming.current-run.a.v1', 'reigns-ming.current-run.b.v1'] as const;
 const CODEX_KEY = 'reigns-ming.codex.v1';
 const CODEX_BACKUP_KEY = 'reigns-ming.codex.backup.v1';
+const BONUS_RECEIPT_LIMIT = 64;
 
 type SlotIndex = 0 | 1;
 type Slot = {
@@ -21,12 +22,18 @@ type RunEnvelope = { format: 1; generation: number; contentVersion: string; run:
 type CodexRead = { codex: ReignsCodexSnapshot; warning: string | null };
 type EndingRecord = CodexRead & { isNewDeath: boolean; newTitleIds: string[] };
 type RelicUnlock = CodexRead & { unlocked: boolean };
+type BonusClaim = CodexRead & { claimed: boolean };
 type EndingStamp = { runId?: string; hash: string };
-type EndingReceipt = { lastRecordedRunId?: string; lastEndingHash?: string; recordedEndings?: EndingStamp[] };
+type CodexReceipt = {
+  lastRecordedRunId?: string;
+  lastEndingHash?: string;
+  recordedEndings?: EndingStamp[];
+  claimedBonusRunIds?: string[];
+};
 type CodexCollections = Pick<ReignsCodexSnapshot, 'unlockedCombos' | 'unlockedTitles'>;
-type CodexData = Omit<ReignsCodexSnapshot, keyof CodexCollections> & Partial<CodexCollections> & EndingReceipt;
-type CodexLoad = CodexRead & { raw: string | null; recovered: boolean; receipt: EndingReceipt };
-type CodexBackup = { raw: string; expected: string; checksum: string };
+type CodexData = Omit<ReignsCodexSnapshot, keyof CodexCollections> & Partial<CodexCollections> & CodexReceipt;
+type CodexLoad = CodexRead & { raw: string | null; recovered: boolean; receipt: CodexReceipt };
+type CodexBackup = { raw: string | null; expected: string; checksum: string };
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -46,6 +53,10 @@ function isStringList(value: unknown): value is string[] {
   return Array.isArray(value) && value.every((item) => typeof item === 'string');
 }
 
+function isNonEmptyString(value: unknown): value is string {
+  return typeof value === 'string' && value.length > 0;
+}
+
 function isNullableString(value: unknown): value is string | null {
   return value === null || typeof value === 'string';
 }
@@ -59,11 +70,14 @@ function isStats(value: unknown): value is SwipeStats {
     && Number.isFinite(value.network) && Number.isFinite(value.authority);
 }
 
+function isStat(value: unknown): value is SwipeStat {
+  return value === 'physique' || value === 'silver' || value === 'network' || value === 'authority';
+}
+
 function isDelta(value: unknown): value is StatDelta {
   if (!isObject(value)) return false;
   for (const key of Object.keys(value)) {
-    if (key !== 'physique' && key !== 'silver' && key !== 'network' && key !== 'authority') return false;
-    if (!Number.isFinite(value[key])) return false;
+    if (!isStat(key) || !Number.isFinite(value[key])) return false;
   }
   return true;
 }
@@ -80,6 +94,17 @@ function isEnding(value: unknown): value is SwipeEndingSummary {
     && typeof value.isNewDeath === 'boolean';
 }
 
+function isPendingRevive(value: unknown): value is PendingReviveState {
+  return isObject(value) && typeof value.deathId === 'string' && typeof value.deathName === 'string'
+    && typeof value.epitaph === 'string' && (value.triggerStat === undefined || isStat(value.triggerStat))
+    && (value.triggerEdge === undefined || value.triggerEdge === 'min' || value.triggerEdge === 'max' || value.triggerEdge === 'card');
+}
+
+function isChallengeInvite(value: unknown): value is ReignsChallengeInvite {
+  return isObject(value) && isCount(value.seed)
+    && (value.identityId === undefined || isNonEmptyString(value.identityId));
+}
+
 function isRun(value: unknown): value is SwipeRunSnapshot {
   return isObject(value) && value.version === 1 && typeof value.runId === 'string' && Number.isSafeInteger(value.seed)
     && isObject(value.prng) && value.prng.algorithm === 'mulberry32-v1' && Number.isSafeInteger(value.prng.state)
@@ -93,7 +118,12 @@ function isRun(value: unknown): value is SwipeRunSnapshot {
     && isCount(value.usedMegaphoneCount) && isStringList(value.cardHistory)
     && isCountMap(value.cardCounts)
     && isStringList(value.pendingInjectedCards) && isNullableString(value.currentCardId)
-    && (value.draftOffers === null || isStringList(value.draftOffers)) && isNullableString(value.lastOutcomeToast)
+    && (value.draftOffers === null || isStringList(value.draftOffers))
+    && typeof value.draftRerolledThisOffer === 'boolean' && typeof value.revivedOnce === 'boolean'
+    && (value.pendingRevive === null || isPendingRevive(value.pendingRevive))
+    && typeof value.doubleReputationClaimed === 'boolean'
+    && (value.challengeSource === null || isChallengeInvite(value.challengeSource))
+    && isNullableString(value.lastOutcomeToast)
     && (value.lastOutcomeDelta === null || isDelta(value.lastOutcomeDelta)) && (value.ended === null || isEnding(value.ended));
 }
 
@@ -127,11 +157,13 @@ function isCodex(value: unknown): value is CodexData {
     && (value.recordedEndings === undefined || (Array.isArray(value.recordedEndings) && value.recordedEndings.every(
       (entry) => isObject(entry) && typeof entry.hash === 'string'
         && (entry.runId === undefined || typeof entry.runId === 'string'),
-    )));
+    )))
+    && (value.claimedBonusRunIds === undefined || (Array.isArray(value.claimedBonusRunIds)
+      && value.claimedBonusRunIds.length <= BONUS_RECEIPT_LIMIT && value.claimedBonusRunIds.every(isNonEmptyString)));
 }
 
 function isCodexBackup(value: unknown): value is CodexBackup {
-  return isObject(value) && typeof value.raw === 'string' && typeof value.expected === 'string'
+  return isObject(value) && isNullableString(value.raw) && typeof value.expected === 'string'
     && typeof value.checksum === 'string';
 }
 
@@ -176,13 +208,20 @@ export class ReignsCodexStore {
     }
     const data = parseStored(raw, isCodex);
     if (data) {
-      const { lastRecordedRunId, lastEndingHash, recordedEndings, unlockedCombos = [], unlockedTitles = [], ...base } = data;
+      const {
+        version, runsCompleted, victories, bestTurns, totalTurns, reputation,
+        unlockedDeaths, unlockedRelics, unlockedCombos = [], unlockedTitles = [],
+        lastRecordedRunId, lastEndingHash, recordedEndings, claimedBonusRunIds,
+      } = data;
       for (const id of this.defaultRelics) {
-        if (!base.unlockedRelics.includes(id)) base.unlockedRelics.push(id);
+        if (!unlockedRelics.includes(id)) unlockedRelics.push(id);
       }
       return {
-        codex: { ...base, unlockedCombos, unlockedTitles }, raw, recovered,
-        receipt: { lastRecordedRunId, lastEndingHash, recordedEndings }, warning: null,
+        codex: {
+          version, runsCompleted, victories, bestTurns, totalTurns, reputation,
+          unlockedDeaths, unlockedRelics, unlockedCombos, unlockedTitles,
+        },
+        raw, recovered, receipt: { lastRecordedRunId, lastEndingHash, recordedEndings, claimedBonusRunIds }, warning: null,
       };
     }
     return {
@@ -193,16 +232,17 @@ export class ReignsCodexStore {
 
   private writeVerified(key: string, raw: string): boolean {
     this.storage.setItem(key, raw);
-    return this.storage.getItem(key) === raw;
+    return (this.storage.getItem(key) ?? '') === raw;
   }
 
-  private writeCodex(previous: CodexLoad, next: ReignsCodexSnapshot, receipt: EndingReceipt): boolean {
+  private writeCodex(previous: CodexLoad, next: ReignsCodexSnapshot, receipt: CodexReceipt): boolean {
     let replacing = false;
     try {
       const raw = JSON.stringify({ ...next, ...receipt });
-      if (previous.raw !== null) {
+      // Also back up an empty codex on the first claim: a malformed write can leave valid JSON behind.
+      if (previous.raw !== null || previous.recovered || receipt.claimedBonusRunIds !== undefined) {
         // Restore a good primary before replacing the only good backup.
-        if (previous.recovered && !this.writeVerified(CODEX_KEY, previous.raw)) return false;
+        if (previous.recovered && !this.writeVerified(CODEX_KEY, previous.raw ?? '')) return false;
         const expected = sha256Json(raw);
         const backup = JSON.stringify({ raw: previous.raw, expected, checksum: sha256Json([previous.raw, expected]) });
         if (!this.writeVerified(CODEX_BACKUP_KEY, backup)) return false;
@@ -275,6 +315,7 @@ export class ReignsCodexStore {
         unlockedTitles: [...unlockedTitles],
       };
       if (this.writeCodex(previous, next, {
+        ...receipt,
         lastRecordedRunId: runId, lastEndingHash: endingHash,
         recordedEndings: [...recorded, { runId, hash: endingHash }],
       })) {
@@ -300,6 +341,30 @@ export class ReignsCodexStore {
       return { codex: next, unlocked: true, warning: null };
     }
     return { codex, unlocked: false, warning: '无法确认奇物已解锁，请重新读取图鉴。' };
+  }
+
+  claimBonusReputation(runId: string, amount: number): BonusClaim {
+    const previous = this.load();
+    const { codex, warning, receipt } = previous;
+    if (this.readOnly) return { codex, claimed: false, warning: '当前为只读模式，无法领取双倍声望。' };
+    if (warning || !isNonEmptyString(runId) || !isCount(amount) || amount === 0) {
+      return { codex, claimed: false, warning };
+    }
+
+    const priorClaims = receipt.claimedBonusRunIds;
+    if (priorClaims?.includes(runId)) return { codex, claimed: false, warning: null };
+    const reputation = codex.reputation + amount;
+    if (!Number.isSafeInteger(reputation)) {
+      return { codex, claimed: false, warning: '领取后会超过声望上限，无法领取双倍声望。' };
+    }
+
+    const claimedBonusRunIds = priorClaims?.slice(1 - BONUS_RECEIPT_LIMIT) ?? [];
+    claimedBonusRunIds.push(runId);
+    const next = { ...codex, reputation };
+    if (this.writeCodex(previous, next, { ...receipt, claimedBonusRunIds })) {
+      return { codex: next, claimed: true, warning: null };
+    }
+    return { codex, claimed: false, warning: '无法确认双倍声望已领取，请重新读取图鉴。' };
   }
 }
 
@@ -433,4 +498,8 @@ export class SwipeStore implements SwipeStorePort {
   }
 
   unlockRelic(relicId: string, cost: number): RelicUnlock { return this.codex.unlockRelic(relicId, cost); }
+
+  claimBonusReputation(runId: string, amount: number): BonusClaim {
+    return this.codex.claimBonusReputation(runId, amount);
+  }
 }

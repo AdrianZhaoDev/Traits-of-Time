@@ -19,6 +19,7 @@ const SCREEN_LABELS: Record<SwipeAppSnapshot['screen'] | NonNullable<SwipeAppSna
   sound: '声音设置',
   restart: '确认重开',
   saveFailure: '存档未确认',
+  revivePrompt: '绝境时空喊停',
   ending: '终局战报',
 };
 
@@ -256,6 +257,17 @@ export class SwipeRenderer {
       case 'megaphone_activated':
         this.audio.playCue('achievement');
         this.effects.play('gold', { x: 140, y: 185 });
+        break;
+      case 'revived':
+        this.audio.playCue('achievement');
+        this.effects.play('gold', center);
+        break;
+      case 'draft_rerolled':
+        this.audio.playCue('reveal');
+        break;
+      case 'bonus_reputation_claimed':
+        this.audio.playCue('gain');
+        this.effects.play('gold', { x: 375, y: 260 });
         break;
       case 'died':
         this.audio.playCue('death');

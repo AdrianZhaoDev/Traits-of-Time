@@ -121,10 +121,15 @@ export class SwipeViewBuilder {
       sound: '声音设置',
       restart: '确认重新开局',
       saveFailure: '本地存档未确认',
+      revivePrompt: '绝境危机 · 时空喊停',
       ending: snapshot.run?.ended?.victory ? '熬过甲申 · 逆袭战报' : '此生落幕 · 墓志铭',
     };
 
-    const canClose = name !== 'relicDraft' && name !== 'saveFailure' && name !== 'ending';
+    const canClose =
+      name !== 'relicDraft'
+      && name !== 'saveFailure'
+      && name !== 'revivePrompt'
+      && name !== 'ending';
     const inner = this.modalContentWidth(ui);
     const header = this.modalHeader(ui, headings[name], inner, canClose, snapshot.busy);
     const notice = this.noticeText(ui, snapshot, inner);
@@ -156,16 +161,45 @@ export class SwipeViewBuilder {
           .map((combo) => combo.name);
         body += this.relicOfferCard(ui, relic, inner, snapshot.busy, readyCombos);
       }
-      footer = ui.text(
-        offers.length <= 1 ? '点击上方奇物立即带入本局。' : '点击上方任意词条立即带入本局。',
-        inner,
-        {
-          color: ink.muted,
-          fontSize: ui.px(13),
-          textAlign: 'center',
-        },
-      );
-      footerHeight = ui.px(28);
+      const canReroll =
+        snapshot.rewardReady
+        && Boolean(snapshot.run)
+        && !snapshot.run!.draftRerolledThisOffer
+        && !snapshot.readOnlyReason
+        && offers.length > 0;
+      if (canReroll) {
+        footer = ui.button(
+          'draftRerollBtn',
+          '看视频 · 换一批奇物（本轮限1次）',
+          inner,
+          () => {
+            void this.controller.watchDraftRerollReward();
+          },
+          {
+            height: buttonHeight,
+            fontSize: ui.px(14),
+            fill: ink.sunSoft,
+            border: ink.accent,
+            disabled: snapshot.busy,
+          },
+        );
+        footerHeight = buttonHeight;
+      } else {
+        footer = ui.text(
+          snapshot.run?.draftRerolledThisOffer
+            ? '本轮已刷新候选，请选择 1 件奇物带入本局。'
+            : offers.length <= 1
+              ? '点击上方奇物立即带入本局。'
+              : '点击上方任意词条立即带入本局。',
+          inner,
+          {
+            color: ink.muted,
+            fontSize: ui.px(13),
+            textAlign: 'center',
+          },
+        );
+        footerHeight = ui.px(28);
+      }
     } else if (name === 'codex') {
       body = this.codexBody(ui, snapshot, inner);
       footer = ui.button('closeCodex', '返回', inner, () => this.controller.closeOverlay(), { height: buttonHeight });
@@ -218,17 +252,100 @@ export class SwipeViewBuilder {
         inner,
       );
       footerHeight = primaryHeight;
+    } else if (name === 'revivePrompt') {
+      const pending = snapshot.run?.pendingRevive;
+      body =
+        ui.text(pending ? pending.deathName : '险象环生', inner, {
+          fontSize: ui.px(20),
+          lineHeight: ui.px(28),
+          fontWeight: '800',
+          color: ink.accent,
+          marginBottom: ui.px(8),
+        })
+        + (pending
+          ? ui.view(
+              ui.text(pending.epitaph, inner - ui.px(20), {
+                fontSize: ui.px(16),
+                lineHeight: ui.px(24),
+              }),
+              {
+                width: inner,
+                padding: ui.px(10),
+                backgroundColor: ink.sunSoft,
+                borderWidth: 1.5,
+                borderColor: ink.text,
+                borderRadius: ui.px(8),
+                marginBottom: ui.px(12),
+              },
+            )
+          : '')
+        + ui.text(
+          '发动【大喇叭时空喊停】可将濒危指标拉回安全区（25/75）并补充 1 格喇叭电量，继续撑过甲申！（每局限 1 次）',
+          inner,
+          { fontSize: ui.px(15), lineHeight: ui.px(23), color: ink.text },
+        );
+      footer = ui.view(
+        ui.button(
+          'reviveWatchBtn',
+          '看视频 · 时空喊停复活',
+          inner,
+          () => {
+            void this.controller.watchReviveReward();
+          },
+          {
+            primary: true,
+            height: primaryHeight,
+            disabled: snapshot.busy || !snapshot.rewardReady || Boolean(snapshot.readOnlyReason),
+          },
+        )
+          + ui.button('reviveDeclineBtn', '直接结算墓志铭', inner, () => this.controller.declineRevive(), {
+            height: buttonHeight,
+            marginTop: gap,
+            disabled: snapshot.busy,
+          }),
+        { width: inner },
+      );
+      footerHeight = primaryHeight + gap + buttonHeight;
     } else if (name === 'ending') {
       body = this.endingBody(ui, snapshot, inner);
       const half = Math.floor((inner - gap) / 2);
+      const topRow = snapshot.canShare
+        ? ui.row(
+            ui.button(
+              'endingShareBtn',
+              '晒战报挑战',
+              half,
+              () => {
+                void this.controller.shareEndingReport();
+              },
+              {
+                primary: true,
+                height: primaryHeight,
+                fontSize: ui.px(16),
+                disabled: snapshot.busy,
+              },
+            )
+              + ui.view(
+                ui.button('endingRestart', '再来一局', inner - half - gap, () => this.controller.startNewRun(), {
+                  height: primaryHeight,
+                  fontSize: ui.px(16),
+                  fill: ink.sunSoft,
+                  border: ink.text,
+                  disabled: snapshot.busy || Boolean(snapshot.readOnlyReason),
+                }),
+                { marginLeft: gap },
+              ),
+            inner,
+          )
+        : ui.button('endingRestart', '再来一局', inner, () => this.controller.startNewRun(), {
+            primary: true,
+            height: primaryHeight,
+            disabled: snapshot.busy || Boolean(snapshot.readOnlyReason),
+          });
       footer = ui.view(
-        ui.button('endingRestart', '再来一局', inner, () => this.controller.startNewRun(), {
-          primary: true,
-          height: primaryHeight,
-          disabled: snapshot.busy || Boolean(snapshot.readOnlyReason),
-        })
+        topRow
           + ui.row(
-            ui.button('endingCodex', '作死图鉴', half, () => this.controller.openOverlay('codex'), {
+            ui.button('endingCodex', '图鉴与工坊', half, () => this.controller.openOverlay('codex'), {
               height: buttonHeight,
             })
               + ui.view(
@@ -336,6 +453,69 @@ export class SwipeViewBuilder {
       marginTop: ui.px(8),
     }) : '';
 
+    let challengeBanner = '';
+    if (snapshot.pendingChallenge && !snapshot.readOnlyReason) {
+      const invite = snapshot.pendingChallenge;
+      const matchedId = invite.identityId
+        ? snapshot.content.identities.find((entry) => entry.id === invite.identityId)
+        : undefined;
+      const pad = ui.px(10);
+      const innerW = width - pad * 2 - ui.px(4);
+      const acceptW = Math.floor((innerW - gap) * 0.68);
+      const dismissW = innerW - acceptW - gap;
+      challengeBanner = ui.view(
+        ui.text('📨 好友发来同局命运挑战！', innerW, {
+          fontSize: ui.px(15),
+          lineHeight: ui.px(22),
+          fontWeight: '800',
+          color: ink.accent,
+        })
+          + ui.text(
+            `命运种子 #${invite.seed}` + (matchedId ? ` · 身份：${matchedId.name}` : ' · 同源开局'),
+            innerW,
+            {
+              fontSize: ui.px(13),
+              lineHeight: ui.px(20),
+              color: ink.text,
+              marginTop: ui.px(4),
+            },
+          )
+          + ui.row(
+            ui.button(
+              'challengeAcceptBtn',
+              '接受同局挑战',
+              acceptW,
+              () => this.controller.startChallengeRun(invite.seed, invite.identityId),
+              {
+                primary: true,
+                height: ui.px(44),
+                fontSize: ui.px(14),
+                disabled: snapshot.busy,
+              },
+            )
+              + ui.view(
+                ui.button('challengeDismissBtn', '忽略', dismissW, () => this.controller.dismissChallenge(), {
+                  height: ui.px(44),
+                  fontSize: ui.px(14),
+                  disabled: snapshot.busy,
+                }),
+                { marginLeft: gap },
+              ),
+            innerW,
+            { height: ui.px(44), marginTop: ui.px(8) },
+          ),
+        {
+          width,
+          padding: pad,
+          marginTop: ui.px(12),
+          backgroundColor: ink.sunSoft,
+          borderWidth: ui.px(2),
+          borderColor: ink.accent,
+          borderRadius: ui.px(10),
+        },
+      );
+    }
+
     const primaryLabel = snapshot.readOnlyReason
       ? '只读模式（仅看图鉴）'
       : needsRetry
@@ -426,6 +606,7 @@ export class SwipeViewBuilder {
         + illustration
         + intro
         + notice
+        + challengeBanner
         + primaryAction
         + restartBtn
         + utilityRow
@@ -1261,6 +1442,39 @@ export class SwipeViewBuilder {
         )
       : '';
 
+    const run = snapshot.run;
+    const doubleRepBtn =
+      snapshot.rewardReady
+      && ended.reputationEarned > 0
+      && run
+      && !run.doubleReputationClaimed
+      && !snapshot.readOnlyReason
+        ? ui.button(
+            'endingDoubleRepBtn',
+            `看视频 · 双倍领取声望（再得 +${ended.reputationEarned}）`,
+            width,
+            () => {
+              void this.controller.watchDoubleReputationReward();
+            },
+            {
+              primary: true,
+              height: ui.px(48),
+              fontSize: ui.px(14),
+              marginTop: ui.px(12),
+              disabled: snapshot.busy,
+            },
+          )
+        : run?.doubleReputationClaimed
+          ? ui.text(`✨ 已领取本局双倍声望加成（额外 +${ended.reputationEarned}）`, width, {
+              fontSize: ui.px(13),
+              lineHeight: ui.px(20),
+              fontWeight: '700',
+              color: ink.accent,
+              textAlign: 'center',
+              marginTop: ui.px(10),
+            })
+          : '';
+
     return (
       ui.text(ended.deathName + (ended.isNewDeath ? ' · 新解锁图鉴！' : ''), width, {
         fontSize: ui.px(20),
@@ -1296,6 +1510,7 @@ export class SwipeViewBuilder {
         `体 ${ended.finalStats.physique} / 粮 ${ended.finalStats.silver} / 脉 ${ended.finalStats.network} / 威 ${ended.finalStats.authority}`,
         width,
       )
+      + doubleRepBtn
     );
   }
 

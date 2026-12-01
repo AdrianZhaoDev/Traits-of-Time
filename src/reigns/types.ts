@@ -15,6 +15,7 @@ export type SwipeOverlay =
   | 'sound'
   | 'restart'
   | 'saveFailure'
+  | 'revivePrompt'
   | 'ending';
 
 export type SwipeCondition =
@@ -198,6 +199,45 @@ export interface ActiveCardView {
   megaphoneLine: string | null;
 }
 
+export interface PendingReviveState {
+  deathId: string;
+  deathName: string;
+  epitaph: string;
+  triggerStat?: SwipeStat;
+  triggerEdge?: 'min' | 'max' | 'card';
+}
+
+export interface ReignsChallengeInvite {
+  seed: number;
+  identityId?: string;
+}
+
+export type ReignsShareResult = 'opened' | 'copied' | 'cancelled' | 'unavailable';
+export type ReignsRewardResult = 'completed' | 'cancelled' | 'unavailable';
+export type ReignsRewardPlacement = 'revive' | 'draft_reroll' | 'double_reputation';
+
+export interface ReignsSharePayload {
+  seed: number;
+  identityId: string;
+  summary: SwipeEndingSummary;
+  relicNames: string[];
+}
+
+export interface ReignsSocialPort {
+  readonly canShare: boolean;
+  readonly rewardReady: boolean;
+  readonly launchedAt: number;
+  getPendingChallenge(): ReignsChallengeInvite | null;
+  onChallenge(cb: (invite: ReignsChallengeInvite) => void): () => void;
+  clearPendingChallenge(invite: ReignsChallengeInvite): void;
+  setCurrentShare(payload: ReignsSharePayload | null): void;
+  shareReport(payload: ReignsSharePayload): Promise<ReignsShareResult>;
+  onRewardAvailability(cb: (ready: boolean) => void): () => void;
+  watchReward(placement: ReignsRewardPlacement): Promise<ReignsRewardResult>;
+  reportEvent(event: string, fields?: Record<string, string | number>): void;
+  dispose(): void;
+}
+
 export interface SwipeEndingSummary {
   victory: boolean;
   deathId: string;
@@ -242,6 +282,11 @@ export interface SwipeRunSnapshot {
   pendingInjectedCards: string[];
   currentCardId: string | null;
   draftOffers: string[] | null;
+  draftRerolledThisOffer: boolean;
+  revivedOnce: boolean;
+  pendingRevive: PendingReviveState | null;
+  doubleReputationClaimed: boolean;
+  challengeSource: ReignsChallengeInvite | null;
   lastOutcomeToast: string | null;
   lastOutcomeDelta: StatDelta | null;
   ended: SwipeEndingSummary | null;
@@ -269,6 +314,9 @@ export interface SwipeAppSnapshot {
   readOnlyReason: string | null;
   notice: string;
   busy: boolean;
+  canShare: boolean;
+  rewardReady: boolean;
+  pendingChallenge: ReignsChallengeInvite | null;
   rolledIdentity: IdentityStarterDef | null;
   run: SwipeRunSnapshot | null;
   activeCard: ActiveCardView | null;
@@ -284,6 +332,9 @@ export type SwipeUiEvent =
   | { kind: 'combo_activated'; comboId: string; comboName: string; titleId: string }
   | { kind: 'relic_unlocked'; relicId: string; cost: number }
   | { kind: 'megaphone_activated' }
+  | { kind: 'revived' }
+  | { kind: 'draft_rerolled' }
+  | { kind: 'bonus_reputation_claimed'; amount: number }
   | { kind: 'died'; deathId: string }
   | { kind: 'victory' };
 
@@ -309,18 +360,30 @@ export interface SwipeStorePort {
     unlocked: boolean;
     warning: string | null;
   };
+  claimBonusReputation(runId: string, amount: number): {
+    codex: ReignsCodexSnapshot;
+    claimed: boolean;
+    warning: string | null;
+  };
 }
 
 export interface SwipeControllerPort {
   readonly snapshot: SwipeAppSnapshot;
   subscribe(listener: (snapshot: SwipeAppSnapshot, event: SwipeUiEvent | null) => void): () => void;
   startNewRun(seed?: number): void;
+  startChallengeRun(seed: number, identityId?: string): void;
+  dismissChallenge(): void;
   continueRun(): void;
   confirmIdentity(): void;
   pickDraftRelic(relicId: string): void;
+  watchDraftRerollReward(): Promise<void>;
   swipeCard(side: 'left' | 'right'): void;
   activateMegaphone(): void;
   useMegaphoneChoice(): void;
+  watchReviveReward(): Promise<void>;
+  declineRevive(): void;
+  watchDoubleReputationReward(): Promise<void>;
+  shareEndingReport(): Promise<void>;
   unlockRelic(relicId: string): void;
   openRelicDetail(relicId: string): void;
   openOverlay(overlay: Exclude<SwipeOverlay, 'relicDetail'>): void;
@@ -330,6 +393,7 @@ export interface SwipeControllerPort {
   retryStorage(): void;
   goHome(): void;
   notify(message: string): void;
+  dispose(): void;
 }
 
 export interface ReignsValidationIssue {

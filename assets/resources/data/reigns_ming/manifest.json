@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "content_id": "reigns_ming",
-  "content_version": "0.2.0-phase2",
+  "content_version": "0.3.0-phase3",
   "total_cards_target": 30,
   "relic_draft_turns": [6, 14],
   "boss_schedule": [

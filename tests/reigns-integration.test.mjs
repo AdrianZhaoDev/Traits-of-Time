@@ -6,6 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { createContext, runInContext } from 'node:vm';
 import { SwipeController } from '../src/reigns/controller.ts';
 import { getReignsMingContent } from '../src/reigns/loader.ts';
+import { createReignsSocialPlatform } from '../src/reigns/social.ts';
 import { SwipeStore } from '../src/reigns/store.ts';
 import { SwipeViewBuilder } from '../src/reigns/view.ts';
 
@@ -72,8 +73,8 @@ function memoryStorage() {
   };
 }
 
-function newController(storage = memoryStorage()) {
-  return new SwipeController(bundle, new SwipeStore(storage, bundle.manifest.content_version, starterRelics));
+function newController(storage = memoryStorage(), social, content = bundle) {
+  return new SwipeController(content, new SwipeStore(storage, content.manifest.content_version, starterRelics), null, social);
 }
 
 function replayWinningInputs(controller, inputs = WINNING_INPUTS) {
@@ -87,8 +88,8 @@ function replayWinningInputs(controller, inputs = WINNING_INPUTS) {
   }
 }
 
-function winningController(storage) {
-  const controller = newController(storage);
+function winningController(storage, social) {
+  const controller = newController(storage, social);
   controller.startNewRun(WINNING_SEED);
   controller.confirmIdentity();
   replayWinningInputs(controller);
@@ -306,7 +307,7 @@ function headlessCanvas(width, height, { translations, drawnText } = {}) {
   return canvas;
 }
 
-function mountRenderer(t, controller, width, height, kind = 'wechat') {
+function mountRenderer(t, controllerOrFactory, width, height, kind = 'wechat', wechatHost = {}) {
   const translations = [];
   const drawnText = [];
   const canvas = headlessCanvas(width, height, { translations, drawnText });
@@ -321,7 +322,7 @@ function mountRenderer(t, controller, width, height, kind = 'wechat') {
     onVisibility: () => noop,
   };
   const touches = new Map();
-  const wx = { createInnerAudioContext: () => ({ play: noop, pause: noop, stop: noop, destroy: noop, onError: noop }) };
+  const wx = { ...wechatHost, createInnerAudioContext: () => ({ play: noop, pause: noop, stop: noop, destroy: noop, onError: noop }) };
   for (const phase of ['Start', 'Move', 'End', 'Cancel']) {
     const name = `touch${phase.toLowerCase()}`;
     wx[`onTouch${phase}`] = (callback) => { touches.set(name, callback); };
@@ -355,6 +356,7 @@ function mountRenderer(t, controller, width, height, kind = 'wechat') {
   t.after(() => {
     try { renderer?.dispose(); } finally { restore(); }
   });
+  const controller = typeof controllerOrFactory === 'function' ? controllerOrFactory(platform) : controllerOrFactory;
   renderer = new SwipeRenderer(platform, controller);
 
   function drawFrame(elapsed = 16) {
@@ -385,6 +387,7 @@ function mountRenderer(t, controller, width, height, kind = 'wechat') {
   }
   return {
     platform,
+    controller,
     renderer,
     drawnText,
     drawFrame,
@@ -403,7 +406,6 @@ function mountRenderer(t, controller, width, height, kind = 'wechat') {
       touch('touchmove', endX, y);
       touch('touchend', endX, y);
       drawFrame(160);
-      drawFrame();
     },
     key(key) {
       const event = Object.assign(new Event('keydown', { cancelable: true }), { key });
@@ -657,6 +659,314 @@ test('充能奇物：点开药片详情并右滑用药，槽位和详情随余�
   assert.equal(newController(storage).snapshot.run.relicCharges[relicId], 2);
   checkCharges(2);
 });
+
+function controlledSocial(invite = null) {
+  const rewards = [];
+  const shares = [];
+  const events = [];
+  return {
+    rewards, shares, events,
+    port: {
+      canShare: true,
+      rewardReady: true,
+      launchedAt: Date.now(),
+      getPendingChallenge: () => invite,
+      onChallenge: () => noop,
+      clearPendingChallenge: () => { invite = null; },
+      setCurrentShare: noop,
+      onRewardAvailability: () => noop,
+      watchReward(placement) {
+        const { promise, resolve } = Promise.withResolvers();
+        rewards.push({ placement, resolve });
+        return promise;
+      },
+      shareReport(payload) {
+        const { promise, resolve } = Promise.withResolvers();
+        shares.push({ payload, resolve });
+        return promise;
+      },
+      reportEvent: (...args) => { events.push(args); },
+      dispose: noop,
+    },
+  };
+}
+
+async function resolveSocialRequest(ui, request, result) {
+  request.resolve(result);
+  await new Promise((resolve) => setImmediate(resolve));
+  ui.drawFrame();
+}
+
+function assertReachableButton({ controller, renderer, platform }, id) {
+  const layout = controller.snapshot.overlay ? renderer.overlayLayout : renderer.baseLayout;
+  const button = layout.getElementById(id);
+  assert.ok(button, `缺少 ${id}`);
+  const { width, height } = platform.getViewport();
+  let clipTop = 0;
+  let clipBottom = height;
+  for (let parent = button.parent; parent; parent = parent.parent) {
+    if (!(parent instanceof ScrollView)) continue;
+    const box = parent.layoutBox;
+    const target = button.layoutBox;
+    if (target.absoluteY < box.absoluteY || target.absoluteY + target.height > box.absoluteY + box.height) {
+      parent.scrollTo(0, parent.scrollTop + target.absoluteY - box.absoluteY - (box.height - target.height) / 2, false);
+    }
+    const clip = layout.getElementViewportRect(parent);
+    clipTop = Math.max(clipTop, clip.top);
+    clipBottom = Math.min(clipBottom, clip.bottom);
+  }
+  const { left, right, top, bottom } = layout.getElementViewportRect(button);
+  const visibleHeight = Math.min(bottom, clipBottom) - Math.max(top, clipTop);
+  assert.ok(left >= 0 && right <= width && right > left, `${id} 超出横向视口：${left}–${right}`);
+  assert.ok(visibleHeight >= 44, `${id} 可触及高度 ${visibleHeight} CSS px < 44`);
+}
+
+// 只限定牌库的三次抉择，四维结算、抽牌、复活和存档均走生产路径。
+const { speakerName, portraitKey, prompt } = bundle.cards[0];
+const crisisContent = {
+  ...bundle,
+  megaphone: { ...bundle.megaphone, initialCharge: 0 },
+  cards: [
+    ['IT_FIRST_DEATH', { physique: -100, silver: 100, network: -100, authority: 100 }],
+    ['IT_AFTER_REVIVE', { physique: 2 }],
+    ['IT_SECOND_DEATH', { silver: -100 }],
+  ].map(([id, delta], index) => ({
+    id, speakerName, portraitKey, prompt, tags: [], weight: 1,
+    condition: { op: 'compare', field: 'turn', comparator: 'eq', value: index + 1 },
+    left: { label: '接受', resultText: '接受了对方的提议。', delta },
+    right: { label: '拒绝', resultText: '拒绝了对方的提议。', delta: {} },
+  })),
+};
+
+test('Phase 3 复活：取消视频保留绝境，完整播放拉回四维并续电，二次死亡直接结算', async (t) => {
+  const social = controlledSocial();
+  const controller = newController(undefined, social.port, crisisContent);
+  const ui = mountRenderer(t, controller, 390, 844);
+  const { overlayLayout, baseLayout } = ui.renderer;
+  controller.startNewRun(WINNING_SEED);
+  ui.drawFrame();
+  ui.tap('confirmIdentity');
+  ui.tap(`draft_${DRAFT_PICKS.get(0)}`);
+  ui.swipe('left');
+
+  const { run: pending } = controller.snapshot;
+  assert.equal(controller.snapshot.overlay, 'revivePrompt');
+  assert.equal(pending.pendingRevive.deathId, 'D_PHYSIQUE_MIN');
+  assert.deepEqual(pending.stats, { physique: 0, silver: 100, network: 0, authority: 100 });
+  assert.equal(pending.ended, null);
+  assertReachableButton(ui, 'reviveWatchBtn');
+  assertReachableButton(ui, 'reviveDeclineBtn');
+
+  ui.tap('reviveWatchBtn');
+  assert.deepEqual(social.rewards.map(({ placement }) => placement), ['revive']);
+  assert.equal(controller.snapshot.busy, true);
+  await resolveSocialRequest(ui, social.rewards[0], 'cancelled');
+  assert.equal(controller.snapshot.overlay, 'revivePrompt');
+  assert.deepEqual(controller.snapshot.run, pending);
+  assert.equal(controller.snapshot.run.revivedOnce, false);
+  assert.match(controller.snapshot.notice, /视频未看完/);
+
+  ui.tap('reviveWatchBtn');
+  assert.deepEqual(social.rewards.map(({ placement }) => placement), ['revive', 'revive']);
+  await resolveSocialRequest(ui, social.rewards[1], 'completed');
+  const { run: revived } = controller.snapshot;
+  assert.equal(controller.snapshot.screen, 'game');
+  assert.equal(controller.snapshot.overlay, null);
+  assert.equal(revived.revivedOnce, true);
+  assert.equal(revived.pendingRevive, null);
+  assert.deepEqual(revived.stats, { physique: 25, silver: 75, network: 25, authority: 75 });
+  assert.equal(revived.megaphoneCharge, pending.megaphoneCharge + 1);
+  assert.ok(layoutText(baseLayout).includes(`📢 喇叭 ${revived.megaphoneCharge}/${crisisContent.megaphone.maxCharge}`));
+  assert.ok(!overlayLayout.getElementById('reviveWatchBtn'));
+  assert.equal(controller.snapshot.activeCard.card.id, 'IT_AFTER_REVIVE');
+
+  ui.swipe('left');
+  assert.equal(controller.snapshot.activeCard.card.id, 'IT_SECOND_DEATH');
+  assert.equal(controller.snapshot.run.stats.physique, 27);
+  ui.swipe('left');
+  assert.equal(controller.snapshot.overlay, 'ending');
+  assert.equal(controller.snapshot.run.ended.deathId, 'D_SILVER_MIN');
+  assert.ok(!overlayLayout.getElementById('reviveWatchBtn'));
+});
+
+test('Phase 3 补给：第 6 幕看完视频换入新候选，同轮不再提供重抽按钮', async (t) => {
+  const social = controlledSocial();
+  const controller = winningController(undefined, social.port);
+  const calculator = 'CARD_MODERN_CALCULATOR';
+  // 解锁第 5 件奇物，确保第 6 幕有一件尚未展示过的可用候选。
+  controller.unlockRelic(calculator);
+  controller.startNewRun(WINNING_SEED);
+  controller.confirmRestart();
+  controller.confirmIdentity();
+  replayWinningInputs(controller, WINNING_INPUTS.slice(0, 5));
+  const ui = mountRenderer(t, controller, 390, 844);
+  const { overlayLayout } = ui.renderer;
+  ui.drawFrame();
+
+  const { run: before } = controller.snapshot;
+  assert.equal(controller.snapshot.overlay, 'relicDraft');
+  assert.equal(before.turn, 6);
+  assert.ok(!overlayLayout.getElementById(`draft_${calculator}`));
+  assertReachableButton(ui, 'draftRerollBtn');
+  ui.tap('draftRerollBtn');
+  assert.deepEqual(social.rewards.map(({ placement }) => placement), ['draft_reroll']);
+  await resolveSocialRequest(ui, social.rewards[0], 'completed');
+
+  const { run } = controller.snapshot;
+  assert.equal(controller.snapshot.overlay, 'relicDraft');
+  assert.equal(run.turn, before.turn);
+  assert.equal(run.draftRerolledThisOffer, true);
+  assert.ok(run.draftOffers.includes(calculator));
+  for (const id of run.draftOffers) assert.ok(overlayLayout.getElementById(`draft_${id}`), `候选未渲染：${id}`);
+  assert.ok(!overlayLayout.getElementById('draftRerollBtn'));
+  assert.ok(layoutText(overlayLayout).some((line) => line.includes('本轮已刷新候选')));
+  assertReachableButton(ui, `draft_${calculator}`);
+  ui.tap(`draft_${calculator}`);
+  assert.equal(controller.snapshot.overlay, null);
+  assert.ok(controller.snapshot.run.relics.includes(calculator));
+});
+
+test('Phase 3 结局：双倍声望落盘，分享战报按结果反馈并上报', async (t) => {
+  const storage = memoryStorage();
+  const social = controlledSocial();
+  const controller = winningController(storage, social.port);
+  const { run, codex } = controller.snapshot;
+  const { reputationEarned, victory, turnsSurvived, relicIds } = run.ended;
+  const ui = mountRenderer(t, controller, 390, 844);
+  const { overlayLayout } = ui.renderer;
+  ui.drawFrame();
+
+  assert.equal(controller.snapshot.overlay, 'ending');
+  assert.equal(codex.reputation, reputationEarned);
+  assertReachableButton(ui, 'endingDoubleRepBtn');
+  assertReachableButton(ui, 'endingShareBtn');
+  ui.tap('endingDoubleRepBtn');
+  assert.deepEqual(social.rewards.map(({ placement }) => placement), ['double_reputation']);
+  await resolveSocialRequest(ui, social.rewards[0], 'completed');
+
+  assert.equal(controller.snapshot.codex.reputation, reputationEarned * 2);
+  assert.equal(controller.snapshot.run.doubleReputationClaimed, true);
+  const { codex: restoredCodex, run: restoredRun } = newController(storage).snapshot;
+  assert.equal(restoredCodex.reputation, reputationEarned * 2);
+  assert.equal(restoredRun.doubleReputationClaimed, true);
+  assert.ok(!overlayLayout.getElementById('endingDoubleRepBtn'));
+  assert.ok(layoutText(overlayLayout).some((line) => line.includes('已领取本局双倍声望加成')));
+
+  const payload = {
+    seed: run.seed, identityId: run.identityId, summary: run.ended,
+    relicNames: relicIds.map((id) => bundle.relics.find((relic) => relic.id === id).name),
+  };
+  const outcomes = [
+    ['cancelled', '已取消分享'],
+    ['copied', '挑战链接已复制，发给好友同局比拼！'],
+  ];
+  for (const [index, [status, message]] of outcomes.entries()) {
+    ui.tap('endingShareBtn');
+    assert.equal(social.shares.length, index + 1);
+    assert.deepEqual(social.shares[index].payload, payload);
+    await resolveSocialRequest(ui, social.shares[index], status);
+    assert.equal(controller.snapshot.overlay, 'ending');
+    assert.ok(layoutText(overlayLayout).includes(message), `分享结果未渲染：${status}`);
+  }
+  assert.deepEqual(social.events.filter(([name]) => name === 'reigns_share_result'), outcomes.map(([status]) => [
+    'reigns_share_result', { status, victory: Number(victory), turns: turnsSurvived },
+  ]));
+});
+
+// 种子超出 32 位，且锁定的陕北身份不同于低 32 位相同的普通开局。
+const challenge = { seed: 4294967296, identityId: 'ID_SHANBEI_REFUGEE' };
+
+test('Phase 3 同局挑战：微信聊天卡冷暖启动均可锁定原种子和身份', (t) => {
+  const query = Object.fromEntries(new URLSearchParams(`sv=2&scene=reigns&seed=${challenge.seed}&identityId=${challenge.identityId}`));
+  let onShow;
+  const ui = mountRenderer(t, (platform) => {
+    const social = createReignsSocialPlatform(platform, Date.now(), { adUnitId: '' });
+    const controller = newController(platform.storage, social);
+    t.after(() => { controller.dispose(); social.dispose(); });
+    return controller;
+  }, 390, 844, 'wechat', {
+    getLaunchOptionsSync: () => ({ scene: 1007, query }),
+    onShow: (callback) => { onShow = callback; },
+  });
+  const { controller, renderer: { baseLayout } } = ui;
+
+  function assertChallengeCard() {
+    ui.drawFrame();
+    assert.equal(controller.snapshot.screen, 'home');
+    assert.deepEqual(controller.snapshot.pendingChallenge, challenge);
+    assert.ok(layoutText(baseLayout).includes(`命运种子 #${challenge.seed} · 身份：陕北流民`));
+    assertReachableButton(ui, 'challengeAcceptBtn');
+    assertReachableButton(ui, 'challengeDismissBtn');
+  }
+
+  function confirmChallengeIdentity() {
+    assert.equal(controller.snapshot.screen, 'identity');
+    assert.equal(controller.snapshot.rolledIdentity.id, challenge.identityId);
+    assert.equal(controller.snapshot.pendingChallenge, null);
+    ui.tap('confirmIdentity');
+    const { run } = controller.snapshot;
+    assert.equal(controller.snapshot.screen, 'game');
+    assert.equal(controller.snapshot.overlay, 'relicDraft');
+    assert.equal(run.seed, challenge.seed);
+    assert.equal(run.identityId, challenge.identityId);
+    assert.deepEqual(run.challengeSource, challenge);
+    return run;
+  }
+
+  assertChallengeCard();
+  ui.tap('challengeAcceptBtn');
+  const coldRun = confirmChallengeIdentity();
+  controller.goHome();
+  onShow({ scene: 1001, query });
+  ui.drawFrame();
+  assert.ok(!baseLayout.getElementById('challengeAcceptBtn'), '普通回前台不应重弹已处理邀请');
+
+  onShow({ scene: 1008, query });
+  assertChallengeCard();
+  ui.tap('challengeDismissBtn');
+  assert.equal(controller.snapshot.pendingChallenge, null);
+  assert.ok(!baseLayout.getElementById('challengeAcceptBtn'));
+
+  onShow({ scene: 1008, query });
+  assertChallengeCard();
+  ui.tap('challengeAcceptBtn');
+  assert.equal(controller.snapshot.overlay, 'restart');
+  ui.tap('confirmRestart');
+  assert.deepEqual(newController(ui.platform.storage).snapshot.run, coldRun, '确认新身份前不得覆盖当前局');
+  assert.notEqual(confirmChallengeIdentity().runId, coldRun.runId);
+});
+
+for (const [width, height] of [[360, 640], [640, 360]]) {
+  test(`Phase 3 ${width}×${height}：首页挑战、复活和双按钮结局均可触达`, (t) => {
+    const social = controlledSocial(challenge);
+    const controller = newController(undefined, social.port, crisisContent);
+    const ui = mountRenderer(t, controller, width, height);
+    const { baseLayout, overlayLayout } = ui.renderer;
+    ui.drawFrame();
+    assert.ok(layoutText(baseLayout).some((line) => line.includes('好友发来同局命运挑战')));
+    assertReachableButton(ui, 'challengeAcceptBtn');
+    assertReachableButton(ui, 'challengeDismissBtn');
+    ui.tap('challengeDismissBtn');
+    assert.ok(!baseLayout.getElementById('challengeDismissBtn'));
+
+    controller.startNewRun(WINNING_SEED);
+    controller.confirmIdentity();
+    controller.pickDraftRelic(DRAFT_PICKS.get(0));
+    controller.swipeCard('left');
+    ui.drawFrame();
+    assert.equal(controller.snapshot.overlay, 'revivePrompt');
+    assert.ok(layoutText(overlayLayout).includes('绝境危机 · 时空喊停'));
+    assertReachableButton(ui, 'reviveWatchBtn');
+    assertReachableButton(ui, 'reviveDeclineBtn');
+    ui.tap('reviveDeclineBtn');
+
+    assert.equal(controller.snapshot.overlay, 'ending');
+    assert.ok(layoutText(overlayLayout).includes('此生落幕 · 墓志铭'));
+    assert.ok(overlayLayout.getElementById('endingShareBtn') && overlayLayout.getElementById('endingDoubleRepBtn'));
+    assertReachableButton(ui, 'endingDoubleRepBtn');
+    assertReachableButton(ui, 'endingShareBtn');
+  });
+}
 
 // 构建后的产物由显式 build:wechat 生成；纯 Node 测试也可独立运行。
 function readWechatArtifact(path) {

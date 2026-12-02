@@ -435,6 +435,63 @@ for (const target of targets) {
   });
 }
 
+for (const target of targets.filter(({ placement, option }) => placement === 'double_reputation' || option === 'reroll')) {
+  test(`${target.placement}：完播存档失败回首页，重读仅补发一次且无需重看`, async t => {
+    const { social, wx, controller, storage, store, before, request, ad } = await readyTarget(t, target);
+    storage.writeFault = () => true;
+    const playing = controller.watchReward(request);
+    controller.goHome();
+    assert.equal(controller.snapshot.screen, 'game');
+    ad.close({ isEnded: true });
+    await playing;
+    assert.equal(controller.snapshot.overlay, 'saveFailure');
+    const { notice } = controller.snapshot;
+    assert.match(notice, /不用重看/);
+    if (target.placement === 'double_reputation') assert.equal(store.status, 'ready');
+
+    controller.goHome();
+    assert.equal(controller.snapshot.screen, 'home');
+    assert.equal(controller.snapshot.overlay, null);
+    assert.equal(controller.snapshot.saveStatus, 'unavailable');
+    assert.equal(controller.snapshot.notice, notice);
+
+    storage.writeFault = null;
+    const writes = storage.writes.length;
+    await makeReady(social, wx.ads[1]);
+    wx.show({ scene: 1001, query: queryFor(invite) });
+    assert.deepEqual(controller.snapshot.pendingChallenge, invite);
+    controller.startChallengeRun(invite);
+    controller.startNewRun(42);
+    controller.confirmRestart();
+    controller.continueRun();
+    await controller.watchReward(request);
+    assert.equal(controller.snapshot.screen, 'home');
+    assert.equal(controller.snapshot.overlay, null);
+    assert.equal(controller.snapshot.saveStatus, 'unavailable');
+    assert.equal(controller.snapshot.notice, notice);
+    assert.deepEqual(controller.snapshot.run, before.run);
+    assert.equal(storage.writes.length, writes);
+    assert.deepEqual(reportEvents(wx, 'granted'), []);
+
+    controller.retryStorage();
+    const after = controller.snapshot;
+    assert.equal(after.saveStatus, 'ready');
+    assert.equal(after.run.runId, before.run.runId);
+    const amount = target.check(before, after);
+    if (target.placement === 'double_reputation') {
+      assert.equal(store.readCodex(after.run.runId).codex.reputation, before.codex.reputation + amount);
+    } else {
+      assert.deepEqual(store.readRun().run, after.run);
+    }
+    const settledWrites = storage.writes.length;
+    controller.retryStorage();
+    assert.equal(storage.writes.length, settledWrites);
+    assert.deepEqual(reportEvents(wx, 'granted').map(entry => entry.amount), [amount]);
+    assert.equal(ad.showCount, 1);
+    assert.equal(wx.ads[1].showCount, 0);
+  });
+}
+
 test('旧基础库回退基础广告配置；预载失败和无效位不反复请求 SDK', async t => {
   const wx = wechatHost({ rejectExtendedOptions: true });
   wx.getSystemInfoSync = () => ({ SDKVersion: '2.0.4' });

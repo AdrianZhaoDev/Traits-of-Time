@@ -2,7 +2,7 @@ import { Layout, ScrollView, env, type Element as LayoutElement, type IStyle } f
 import { GameAudio } from '../audio';
 import { GAME_NAME } from '../brand';
 import { PixelEffects } from '../effects';
-import { HomeBackdrop } from '../home';
+import { HomeBackdrop } from '../home-art';
 import type { GamePlatform } from '../platform';
 import { fonts, ink, type UiAction, type UiScene } from '../ui';
 import { ReignsArtRegistry, drawActiveSwipeCard, type SwipeDragVisual } from './art';
@@ -1070,6 +1070,8 @@ export class SwipeRenderer {
     semantic.replaceChildren(this.semanticText, this.semanticActions, this.live);
 
     const keydown = (event: KeyboardEvent): void => {
+      if (event.repeat && event.key !== 'Tab') return;
+
       // Feedback retention layer: Enter / Space skips immediately (§6.2)
       if (this.state.feedback && !this.state.busy) {
         if (event.key === 'Enter' || event.key === ' ') {

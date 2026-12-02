@@ -1,4 +1,4 @@
-import { drawMegaphoneGraphic } from '../home';
+import { drawMegaphoneGraphic } from '../home-art';
 import type { GamePlatform } from '../platform';
 import { fonts, ink } from '../ui';
 import {
@@ -1497,7 +1497,7 @@ export function drawVectorRelicIcon(ctx: CanvasRenderingContext2D, icon: VectorR
 export class ReignsArtRegistry {
   private readonly portraits = new Map<string, HTMLCanvasElement>();
   private readonly vectorRelics = new Map<VectorRelicIcon, HTMLCanvasElement>();
-  private readonly images = new Map<string, HTMLImageElement>();
+  private readonly images = new Map<string, { img: HTMLImageElement; ready: boolean }>();
   private readonly megaphoneIcon: HTMLCanvasElement;
   private disposed = false;
 
@@ -1556,14 +1556,25 @@ export class ReignsArtRegistry {
 
   getItemImage(assetPath: string): HTMLImageElement | null {
     const existing = this.images.get(assetPath);
-    if (existing) return existing.complete && existing.naturalWidth > 0 ? existing : null;
+    if (existing) {
+      return existing.ready ? existing.img : null;
+    }
     const img = this.platform.createImage();
-    this.images.set(assetPath, img);
+    const entry = { img, ready: false };
+    this.images.set(assetPath, entry);
     img.onload = () => {
-      if (!this.disposed) this.onAssetReady();
+      img.onload = null;
+      img.onerror = null;
+      if (this.disposed || this.images.get(assetPath) !== entry) return;
+      entry.ready = true;
+      this.onAssetReady();
+    };
+    img.onerror = () => {
+      img.onload = null;
+      img.onerror = null;
     };
     img.src = this.platform.asset(assetPath);
-    return null;
+    return entry.ready ? img : null;
   }
 
   drawRelicIcon(ctx: CanvasRenderingContext2D, iconPath: string, x: number, y: number, size: number): void {
@@ -1589,9 +1600,9 @@ export class ReignsArtRegistry {
     }
     this.vectorRelics.clear();
     this.megaphoneIcon.width = this.megaphoneIcon.height = 0;
-    for (const img of this.images.values()) {
-      img.onload = null;
-      img.onerror = null;
+    for (const entry of this.images.values()) {
+      entry.img.onload = null;
+      entry.img.onerror = null;
     }
     this.images.clear();
   }

@@ -84,13 +84,13 @@ export class SwipeController implements SwipeControllerPort {
     if (social) {
       this.updateShare();
       this.socialUnsubscribes.push(social.onChallenge(invite => {
+        const canNotify = !this.state.busy && !this.storageBlocked && !this.pendingReward && this.state.overlay !== 'restart';
         if (!this.validInvite(invite, content)) {
           social.clearPendingChallenge(invite);
-          if (!this.state.busy && !this.storageBlocked && this.state.overlay !== 'restart') this.notify('这条挑战已过期或身份不可用，未更改本机存档。');
+          if (canNotify) this.notify('这条挑战已过期或身份不可用，未更改本机存档。');
           return;
         }
-        this.publish({ pendingChallenge: invite, ...(!this.state.busy && !this.storageBlocked && this.state.overlay !== 'restart'
-          && { notice: '收到同身份挑战，当前存档不会自动覆盖。' }) });
+        this.publish({ pendingChallenge: invite, ...(canNotify && { notice: '收到同身份挑战，当前存档不会自动覆盖。' }) });
       }), social.onRewardAvailability(rewardReady => this.publish({ rewardReady })));
     }
   }
@@ -134,7 +134,7 @@ export class SwipeController implements SwipeControllerPort {
   }
 
   continueRun(): void {
-    if (this.actionBlocked()) return;
+    if (this.actionBlocked() || this.pendingReward) return;
     const { run, saveStatus, readOnlyReason } = this.state;
     if (!run || saveStatus !== 'ready') { this.notify(SAVE_NOTICE[saveStatus] || '本机没有可继续的存档。'); return; }
     if (readOnlyReason && !run.ended) { this.notify(readOnlyReason); return; }
@@ -337,9 +337,12 @@ export class SwipeController implements SwipeControllerPort {
   }
 
   goHome(): void {
-    if (this.actionBlocked() || this.state.feedback) return;
+    if (this.disposed || this.notifying || this.state.busy || this.state.feedback) return;
+    const saveStatus = this.pendingReward ? 'unavailable' : this.storageBlocked ? this.store.status : this.state.saveStatus;
+    this.storageBlocked = false;
     this.resetLayers();
-    this.publish({ screen: 'home', notice: this.state.readOnlyReason ?? this.account.warning ?? SAVE_NOTICE[this.state.saveStatus] });
+    const notice = this.pendingReward ? this.state.notice : this.state.readOnlyReason ?? this.account.warning ?? SAVE_NOTICE[saveStatus];
+    this.publish({ screen: 'home', saveStatus, notice });
   }
 
   notify(message: string): void { if (!this.notifying) this.publish({ notice: message }); }
@@ -347,7 +350,7 @@ export class SwipeController implements SwipeControllerPort {
   private actionBlocked(): boolean { return this.disposed || this.notifying || this.state.busy || this.storageBlocked; }
 
   private canStart(): boolean {
-    if (this.actionBlocked() || this.state.feedback) return false;
+    if (this.actionBlocked() || this.state.feedback || this.pendingReward) return false;
     if (this.state.readOnlyReason !== null) { this.notify(this.state.readOnlyReason); return false; }
     if (this.state.saveStatus === 'unavailable') { this.blockStorage(SAVE_NOTICE.unavailable); return false; }
     return true;

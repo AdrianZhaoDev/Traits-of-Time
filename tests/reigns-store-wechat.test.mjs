@@ -301,6 +301,69 @@ test('普通写失败不播放结果；写已落盘但回读失败时阻塞，�
   assert.equal(controller.snapshot.feedback, null);
 });
 
+test('写入被拒后可回首页，存储已恢复时只继续上次确认的快照', () => {
+  const { controller, storage, store } = newGame();
+  controller.startNewRun(WIN_SEED);
+  const { run: confirmed, activeCard: { key } } = controller.snapshot;
+  controller.openMegaphone(key);
+  assert.equal(controller.snapshot.overlay, 'megaphone');
+  storage.writeFault = name => name === SLOT_B;
+  controller.useMegaphoneChoice(key, 'clearance');
+  assert.equal(controller.snapshot.overlay, 'saveFailure');
+
+  storage.writeFault = null;
+  const saved = store.readRun();
+  assert.equal(saved.status, 'ready');
+  assert.deepEqual(saved.run, confirmed);
+  controller.goHome();
+  assert.equal(controller.snapshot.screen, 'home');
+  assert.equal(controller.snapshot.overlay, null);
+  assert.equal(controller.snapshot.saveStatus, 'ready');
+  assert.deepEqual(controller.snapshot.run, confirmed);
+  controller.continueRun();
+  assert.equal(controller.snapshot.overlay, null);
+  assert.equal(controller.snapshot.activeCard.key, key);
+
+  controller.swipeCard(key, 'left');
+  assert.equal(controller.snapshot.feedback?.outcome.key, key);
+  controller.goHome();
+  assert.equal(controller.snapshot.screen, 'game');
+  assert.equal(controller.snapshot.feedback?.outcome.key, key);
+});
+
+test('回读持续失败也可回首页，恢复后重读已写入的选择', () => {
+  const { controller, storage } = newGame();
+  controller.startNewRun(WIN_SEED);
+  const { run: confirmed, activeCard: { key } } = controller.snapshot;
+  storage.writeFault = name => {
+    if (name === SLOT_B) storage.readFault = name => name === SLOT_B;
+    return false;
+  };
+  const unsubscribe = controller.subscribe(({ overlay }) => {
+    if (overlay === 'saveFailure') controller.goHome();
+  });
+  controller.swipeCard(key, 'left');
+  assert.equal(controller.snapshot.overlay, 'saveFailure');
+  unsubscribe();
+
+  controller.goHome();
+  assert.equal(controller.snapshot.screen, 'home');
+  assert.equal(controller.snapshot.overlay, null);
+  assert.equal(controller.snapshot.saveStatus, 'unavailable');
+  assert.deepEqual(controller.snapshot.run, confirmed);
+  assert.match(controller.snapshot.notice, /重试/);
+
+  storage.readFault = storage.writeFault = null;
+  controller.retryStorage();
+  assert.equal(controller.snapshot.screen, 'home');
+  assert.equal(controller.snapshot.overlay, null);
+  assert.equal(controller.snapshot.saveStatus, 'ready');
+  controller.continueRun();
+  assert.equal(controller.snapshot.overlay, 'relicDraft');
+  assert.equal(controller.snapshot.run.lastOutcome.key, key);
+  assert.equal(controller.snapshot.feedback, null);
+});
+
 test('真实引擎产出的锁、烧牌记录及抗生素余量无损冷读', () => {
   const { store, storage } = newGame();
   const glueRun = replayEngine(initialRun(8), ['left', GLUE]);

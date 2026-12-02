@@ -53,8 +53,14 @@ try {
     },
     logLevel: "info",
   });
+  const branding = resolve(publicRoot, "art", "branding");
+  const favicon = resolve(branding, "avatar.png");
+  const hasOtherBranding = (await readdir(branding)).some((name) => name !== "avatar.png");
   for (const group of ["art", "audio", "fx"]) {
-    await cp(resolve(publicRoot, group), resolve(outputRoot, "media", group), { recursive: true });
+    await cp(resolve(publicRoot, group), resolve(outputRoot, "media", group), {
+      recursive: true,
+      filter: group === "art" ? (source) => source !== favicon && (source !== branding || hasOtherBranding) : undefined,
+    });
   }
   await cp(resolve(projectRoot, "licenses"), resolve(outputRoot, "licenses"), { recursive: true });
 

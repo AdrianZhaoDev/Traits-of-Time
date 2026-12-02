@@ -4,6 +4,7 @@ import { createRequire, registerHooks } from 'node:module';
 import test from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { createContext, runInContext } from 'node:vm';
+import { ReignsArtRegistry } from '../src/reigns/art.ts';
 import { SwipeEngine } from '../src/reigns/engine.ts';
 import { drawReignsReportCard } from '../src/reigns/share.ts';
 import { createReignsSocialPlatform, encodeReignsChallengeQuery, parseReignsChallengeQuery } from '../src/reigns/social.ts';
@@ -184,8 +185,8 @@ function mount(t, { width = 390, height = 844, kind = 'wechat', stock = false, s
       touch('touchend', x, y);
       frame();
     },
-    key(key) {
-      const event = Object.assign(new Event('keydown', { cancelable: true }), { key });
+    key(key, options = {}) {
+      const event = Object.assign(new Event('keydown', { cancelable: true }), { key, ...options });
       document.dispatchEvent(event);
       frame();
       return event.defaultPrevented;
@@ -618,4 +619,72 @@ test('微信构建：应用包不含 Object.hasOwn，入口加载前已注入两
   await new Promise((resolve) => setImmediate(resolve));
   assert.deepEqual(errors, []);
   assert.equal(starts, 1);
+});
+
+test('微信牌面奇物图标：无 complete/naturalWidth 的宿主图片在 onload 后可正常取图与绘制，onerror 不重复重建', () => {
+  const created = [];
+  let readyCalls = 0;
+  const platform = {
+    kind: 'wechat',
+    createCanvas: () => canvasHost(160, 94),
+    createImage() {
+      const img = { src: '', onload: null, onerror: null, width: 64, height: 64 };
+      created.push(img);
+      return img;
+    },
+    asset: (path) => `./media/${path}`,
+  };
+  const registry = new ReignsArtRegistry(platform, () => { readyCalls++; });
+
+  assert.equal(registry.getItemImage('art/items/corn.png'), null);
+  assert.equal(created.length, 1);
+  assert.equal(created[0].src, './media/art/items/corn.png');
+  assert.equal(registry.getItemImage('art/items/corn.png'), null);
+  assert.equal(created.length, 1);
+
+  created[0].onload();
+  assert.equal(readyCalls, 1);
+  assert.equal(registry.getItemImage('art/items/corn.png'), created[0]);
+
+  const drawn = [];
+  const ctx = { drawImage: (...args) => { drawn.push(args); } };
+  registry.drawRelicIcon(ctx, 'art/items/corn.png', 10, 20, 32);
+  assert.equal(drawn.length, 1);
+  assert.equal(drawn[0][0], created[0]);
+
+  assert.equal(registry.getItemImage('art/items/missing.png'), null);
+  assert.equal(created.length, 2);
+  created[1].onerror();
+  assert.equal(registry.getItemImage('art/items/missing.png'), null);
+  assert.equal(created.length, 2, '加载失败的图标不应在每帧重复创建 Image');
+  registry.dispose();
+});
+
+test('Web 键盘长按：自动重复事件不会穿透确认反馈、连关多层弹窗或连续滑卡', (t) => {
+  const ui = mount(t, { kind: 'web' });
+  const { controller } = ui;
+  controller.startNewRun(4);
+  ui.frame();
+  const firstKey = controller.snapshot.activeCard.key;
+
+  assert.equal(ui.key('ArrowLeft', { repeat: true }), false);
+  assert.equal(controller.snapshot.feedback, null);
+  assert.equal(controller.snapshot.activeCard.key, firstKey);
+
+  assert.equal(ui.key('ArrowLeft'), true);
+  assert.ok(controller.snapshot.feedback);
+  assert.equal(ui.key('Enter', { repeat: true }), false);
+  assert.ok(controller.snapshot.feedback, '长按 Enter 不得跳过反馈层');
+  assert.equal(ui.key('Enter'), true);
+  assert.equal(controller.snapshot.feedback, null);
+  assert.equal(controller.snapshot.overlay, 'relicDraft');
+
+  commit(controller, controller.snapshot.draft.state.offers[0]);
+  controller.openOverlay('codex');
+  ui.frame();
+  assert.equal(controller.snapshot.overlay, 'codex');
+  assert.equal(ui.key('Escape', { repeat: true }), false);
+  assert.equal(controller.snapshot.overlay, 'codex', '长按 Escape 不得关闭弹窗');
+  assert.equal(ui.key('Escape'), true);
+  assert.equal(controller.snapshot.overlay, null);
 });

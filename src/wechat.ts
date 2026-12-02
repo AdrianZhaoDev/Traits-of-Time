@@ -9,8 +9,7 @@ import { SwipeStore } from './reigns/store';
 export function startWechat(launchedAt: number): void {
   const platform = createPlatform();
   const { bundle } = getReignsMingContent();
-  const defaultUnlocked = bundle.relics.filter((relic) => relic.unlockCost === 0).map((relic) => relic.id);
-  const store = new SwipeStore(platform.storage, bundle.manifest.content_version, defaultUnlocked, false);
+  const store = new SwipeStore(platform.storage, bundle);
   const social = createReignsSocialPlatform(platform, launchedAt);
   const controller = new SwipeController(bundle, store, null, social);
   new SwipeRenderer(platform, controller);

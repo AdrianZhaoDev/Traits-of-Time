@@ -1,33 +1,23 @@
-import { GAME_NAME } from '../brand';
 import type { GamePlatform } from '../platform';
 import { fonts, ink } from '../ui';
-import type { SwipeEndingSummary } from './types';
-
-export function encodeReignsChallengeQuery(seed: number, identityId: string): string {
-  if (!Number.isSafeInteger(seed) || seed < 0) throw new RangeError('挑战种子必须是非负安全整数。');
-  const identity = identityId ? `&identityId=${encodeURIComponent(identityId)}` : '';
-  return `sv=2&scene=reigns&seed=${seed}${identity}`;
-}
-
-/** WeChat launch queries and URLSearchParams both supply already decoded values. */
-export function parseReignsChallengeQuery(query: Record<string, unknown>): { seed: number; identityId?: string } | null {
-  if (query.sv !== '2' || query.scene !== 'reigns') return null;
-  const { seed: rawSeed, identityId } = query;
-  if (typeof rawSeed !== 'string' || !/^(0|[1-9]\d{0,15})$/.test(rawSeed)) return null;
-  const seed = Number(rawSeed);
-  if (!Number.isSafeInteger(seed)) return null;
-  if (identityId === undefined) return { seed };
-  if (typeof identityId !== 'string' || identityId.length === 0) return null;
-  return { seed, identityId };
-}
+import { drawPortrait } from './art';
+import { SWIPE_STATS, SWIPE_STAT_LABELS, type ReignsBulletinModel } from './types';
 
 const WIDTH = 750;
 const HEIGHT = 600;
-const INSET = 44;
+const INSET = 38;
 const INNER_WIDTH = WIDTH - INSET * 2;
-const STAT_COLUMNS = [
-  ['physique', '体魄'], ['silver', '家资'], ['network', '人脉'], ['authority', '权势'],
-] as const;
+
+function roundedRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void {
+  const radius = Math.min(r, w / 2, h / 2);
+  ctx.beginPath();
+  ctx.moveTo(x + radius, y);
+  ctx.arcTo(x + w, y, x + w, y + h, radius);
+  ctx.arcTo(x + w, y + h, x, y + h, radius);
+  ctx.arcTo(x, y + h, x, y, radius);
+  ctx.arcTo(x, y, x + w, y, radius);
+  ctx.closePath();
+}
 
 function wrapText(ctx: CanvasRenderingContext2D, text: string, width: number, maxLines: number): string[] | null {
   const lines: string[] = [];
@@ -44,86 +34,301 @@ function wrapText(ctx: CanvasRenderingContext2D, text: string, width: number, ma
   return lines;
 }
 
-function drawWrapped(
-  ctx: CanvasRenderingContext2D, text: string, x: number, y: number, width: number, height: number,
-  maxSize: number, minSize: number, weight = 400,
-): number {
+function fitWrapped(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  width: number,
+  height: number,
+  maxLines: number,
+  maxSize: number,
+  minSize: number,
+  weight = 600,
+): { lines: string[]; size: number; step: number } {
   const normalized = text.trim().replace(/\r\n?/g, '\n');
   const family = weight >= 800 ? fonts.title : fonts.body;
   for (let size = maxSize; size >= minSize; size -= 2) {
-    const step = Math.ceil(size * 1.25);
-    if (step > height) continue;
+    const step = Math.ceil(size * 1.24);
+    const allowedLines = Math.min(maxLines, Math.floor(height / step));
+    if (allowedLines < 1) continue;
     ctx.font = `${weight} ${size}px ${family}`;
-    const lines = wrapText(ctx, normalized, width, Math.floor(height / step));
-    if (!lines) continue;
-    lines.forEach((line, index) => ctx.fillText(line, x, y + index * step));
-    return lines.length * step;
+    const lines = wrapText(ctx, normalized, width, allowedLines);
+    if (lines) return { lines, size, step };
   }
-  // The bitmap has no scroll area. Fail explicitly rather than clipping an ending or shrinking it to unreadable text.
-  throw new Error('战报文字超出分享图的可读范围。');
+  // Fail explicitly rather than silently clipping or shrinking text below readable thresholds.
+  throw new Error(`号外文字超出可读排版范围：${normalized}`);
 }
 
-export function drawReignsReportCard(platform: GamePlatform, summary: SwipeEndingSummary, relicNames: string[]): HTMLCanvasElement {
+function drawFittedText(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  maxLines: number,
+  maxSize: number,
+  minSize: number,
+  weight = 600,
+  align: CanvasTextAlign = 'left',
+  centerVertical = false,
+): number {
+  const fitted = fitWrapped(ctx, text, width, height, maxLines, maxSize, minSize, weight);
+  const family = weight >= 800 ? fonts.title : fonts.body;
+  ctx.font = `${weight} ${fitted.size}px ${family}`;
+  ctx.textAlign = align;
+  ctx.textBaseline = 'top';
+  const totalHeight = fitted.lines.length * fitted.step;
+  const startY = centerVertical ? y + Math.max(0, Math.floor((height - totalHeight) / 2)) : y;
+  const drawX = align === 'center' ? x + width / 2 : align === 'right' ? x + width : x;
+  fitted.lines.forEach((line, index) => {
+    ctx.fillText(line, drawX, startY + index * fitted.step);
+  });
+  return totalHeight;
+}
+
+/**
+ * Renders the 750x600 《大明奇葩号外》 broadside share card strictly from ReignsBulletinModel.
+ * Margins on all 4 sides are >= 36px (INSET = 38px). Shares drawPortrait with art.ts.
+ */
+export function drawReignsReportCard(platform: GamePlatform, board: ReignsBulletinModel): HTMLCanvasElement {
   const canvas = platform.createCanvas();
   canvas.width = WIDTH;
   canvas.height = HEIGHT;
   const ctx = canvas.getContext('2d');
-  if (!ctx) throw new Error('无法绘制战报分享图。');
+  if (!ctx) throw new Error('无法绘制《大明奇葩号外》分享图。');
 
-  const primaryTitle = summary.earnedTitles[0];
-  const comboCount = summary.activeCombos.length;
-  const headingY = primaryTitle ? 17 : 35;
-  const reportLabel = comboCount > 0 ? `本局战报 · 羁绊：${comboCount} 项` : '本局战报';
+  const isVictory = board.stamp.kind === 'victory';
 
+  // 1. Warm broadside paper base
   ctx.fillStyle = ink.paper;
   ctx.fillRect(0, 0, WIDTH, HEIGHT);
-  ctx.fillStyle = ink.sun;
-  ctx.fillRect(0, 0, WIDTH, 100);
+
+  // Subtle corner broadside ticks strictly outside or on margin boundary (>= 36px)
+  ctx.strokeStyle = ink.line;
+  ctx.lineWidth = 2;
+  ctx.strokeRect(INSET - 2, INSET - 2, INNER_WIDTH + 4, HEIGHT - INSET * 2 + 4);
+
+  // 2. Masthead band (y = 38..92)
+  ctx.fillStyle = isVictory ? ink.sun : ink.sunSoft;
+  ctx.strokeStyle = ink.text;
+  ctx.lineWidth = 3;
+  roundedRect(ctx, INSET, INSET, INNER_WIDTH, 54, 8);
+  ctx.fill();
+  ctx.stroke();
+
   ctx.fillStyle = ink.text;
-  ctx.fillRect(0, 100, WIDTH, 4);
-  ctx.textBaseline = 'top';
-  ctx.font = `800 28px ${fonts.title}`;
-  ctx.fillText(GAME_NAME, INSET, headingY);
-  const reportWidth = INNER_WIDTH - Math.ceil(ctx.measureText(GAME_NAME).width) - 16;
-  ctx.font = `700 24px ${fonts.body}`;
-  ctx.textAlign = 'right';
-  ctx.fillText(reportLabel, WIDTH - INSET, headingY + 3, reportWidth);
+  ctx.textBaseline = 'middle';
   ctx.textAlign = 'left';
-  if (primaryTitle) {
-    const label = `称号：${primaryTitle.name}`;
-    ctx.font = `700 26px ${fonts.body}`;
-    const badgeWidth = Math.min(INNER_WIDTH, Math.ceil(ctx.measureText(label).width) + 24);
-    ctx.fillStyle = ink.accent;
-    ctx.fillRect(INSET, 52, badgeWidth, 40);
-    ctx.fillStyle = ink.accentInk;
-    ctx.fillText(label, INSET + 12, 58, badgeWidth - 24);
-  }
+  ctx.font = `900 36px ${fonts.title}`;
+  ctx.fillText(board.masthead, INSET + 14, INSET + 28);
 
+  // Issue edition badge (distinguishes victory vs exit in both wording and framing)
+  const editionText = `${board.finalYear}年 · ${isVictory ? '通关特刊' : '退场号外'}`;
+  ctx.font = `800 21px ${fonts.title}`;
+  const editionW = Math.ceil(ctx.measureText(editionText).width) + 22;
+  const editionX = WIDTH - INSET - 12 - editionW;
+  ctx.fillStyle = isVictory ? ink.text : ink.accent;
+  roundedRect(ctx, editionX, INSET + 10, editionW, 34, 6);
+  ctx.fill();
+  ctx.fillStyle = isVictory ? ink.sun : ink.accentInk;
+  ctx.textAlign = 'center';
+  ctx.fillText(editionText, editionX + editionW / 2, INSET + 28);
+
+  // Double broadside rule below masthead
+  ctx.fillStyle = ink.text;
+  ctx.fillRect(INSET, 98, INNER_WIDTH, 3);
   ctx.fillStyle = ink.accent;
-  let y = 126 + drawWrapped(ctx, summary.deathName, INSET, 126, INNER_WIDTH, 104, 52, 36, 800) + 10;
-  ctx.fillStyle = ink.text;
-  y += drawWrapped(ctx, `身份：${summary.identityTitle}`, INSET, y, INNER_WIDTH, 68, 30, 24, 700) + 5;
-  ctx.font = `26px ${fonts.body}`;
-  ctx.fillText(`第${summary.maxAct}幕 · 存活 ${summary.turnsSurvived} 回合 · ${summary.finalYear} 年`, INSET, y);
-  y += 52;
-  const epitaphHeight = drawWrapped(ctx, summary.epitaph, INSET + 20, y, INNER_WIDTH - 20, 441 - y, 34, 24);
-  ctx.fillStyle = ink.sun;
-  ctx.fillRect(INSET, y + 2, 5, epitaphHeight - 4);
+  ctx.fillRect(INSET, 103, INNER_WIDTH, 1.5);
 
-  ctx.fillStyle = ink.line;
-  ctx.fillRect(INSET, 451, INNER_WIDTH, 2);
+  // 3. Middle Split: Left 200px comic portrait + Right Stamp & Epitaph (y = 112..324)
+  const portraitX = INSET;
+  const portraitY = 114;
+  const portraitSize = 200;
+
+  // Hard comic shadow + portrait box
   ctx.fillStyle = ink.text;
-  const columnWidth = INNER_WIDTH / STAT_COLUMNS.length;
-  STAT_COLUMNS.forEach(([stat, label], index) => {
-    const x = INSET + index * columnWidth;
-    ctx.font = `23px ${fonts.body}`;
-    ctx.fillText(label, x, 465);
-    ctx.font = `800 34px ${fonts.title}`;
-    ctx.fillText(String(summary.finalStats[stat]), x, 491, columnWidth - 12);
+  roundedRect(ctx, portraitX + 4, portraitY + 5, portraitSize, portraitSize, 12);
+  ctx.fill();
+  ctx.fillStyle = ink.surface;
+  ctx.strokeStyle = ink.text;
+  ctx.lineWidth = 3;
+  roundedRect(ctx, portraitX, portraitY, portraitSize, portraitSize, 12);
+  ctx.fill();
+  ctx.stroke();
+
+  // Shared layered comic portrait from art.ts (native 200x200 space)
+  ctx.save();
+  roundedRect(ctx, portraitX + 2, portraitY + 2, portraitSize - 4, portraitSize - 4, 10);
+  ctx.clip();
+  ctx.translate(portraitX, portraitY);
+  drawPortrait(ctx, board.avatar.key, board.avatar.expression);
+  ctx.restore();
+
+  // Right column (x = 256, width = 456)
+  const rightX = INSET + portraitSize + 18;
+  const rightW = WIDTH - INSET - rightX;
+
+  // 3a. Big Stamp block (y = 112..216, height = 104, max 2 lines, 34-46px)
+  const stampY = 112;
+  const stampH = 104;
+  ctx.fillStyle = ink.text;
+  roundedRect(ctx, rightX + 3, stampY + 4, rightW, stampH, 10);
+  ctx.fill();
+
+  ctx.fillStyle = isVictory ? ink.sun : ink.accent;
+  ctx.strokeStyle = isVictory ? ink.accent : ink.text;
+  ctx.lineWidth = 3.5;
+  roundedRect(ctx, rightX, stampY, rightW, stampH, 10);
+  ctx.fill();
+  ctx.stroke();
+
+  // Inner seal hairline
+  ctx.strokeStyle = isVictory ? ink.text : 'rgba(255,249,233,0.55)';
+  ctx.lineWidth = 1.5;
+  roundedRect(ctx, rightX + 5, stampY + 5, rightW - 10, stampH - 10, 6);
+  ctx.stroke();
+
+  // Stamp kind eyebrow label
+  ctx.fillStyle = isVictory ? ink.accent : ink.sun;
+  ctx.font = `800 16px ${fonts.title}`;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
+  ctx.fillText(isVictory ? '★ 逆袭通关印' : '✕ 当场退场印', rightX + 14, stampY + 10);
+
+  // Stamp headline (34-46px, strictly <= 2 lines)
+  ctx.fillStyle = isVictory ? ink.text : ink.accentInk;
+  drawFittedText(
+    ctx,
+    board.stamp.text,
+    rightX + 14,
+    stampY + 28,
+    rightW - 28,
+    stampH - 34,
+    2,
+    42,
+    34,
+    900,
+    'left',
+    true,
+  );
+
+  // 3b. Standalone Epitaph (y = 224..326, height = 102, >= 26px, <= 3 lines)
+  const epitaphY = 224;
+  const epitaphH = 102;
+  ctx.fillStyle = isVictory ? ink.sun : ink.accent;
+  roundedRect(ctx, rightX, epitaphY + 4, 6, epitaphH - 8, 3);
+  ctx.fill();
+
+  ctx.fillStyle = ink.text;
+  drawFittedText(
+    ctx,
+    board.epitaph,
+    rightX + 16,
+    epitaphY,
+    rightW - 16,
+    epitaphH,
+    3,
+    30,
+    26,
+    600,
+    'left',
+    true,
+  );
+
+  // 4. Identity & Turns strip (y = 334..374, full width)
+  const metaY = 334;
+  const metaH = 40;
+  ctx.fillStyle = ink.surface;
+  ctx.strokeStyle = ink.text;
+  ctx.lineWidth = 2;
+  roundedRect(ctx, INSET, metaY, INNER_WIDTH, metaH, 8);
+  ctx.fill();
+  ctx.stroke();
+
+  const turnsText = `撑到第 ${board.turnsSurvived} 幕`;
+  ctx.font = `800 22px ${fonts.title}`;
+  const turnsW = Math.ceil(ctx.measureText(turnsText).width) + 20;
+  ctx.fillStyle = isVictory ? ink.text : ink.accent;
+  ctx.textAlign = 'right';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(turnsText, WIDTH - INSET - 14, metaY + metaH / 2 + 1);
+
+  ctx.fillStyle = ink.text;
+  const idMaxW = INNER_WIDTH - turnsW - 28;
+  const identityLine = `身份：${board.identityTitle}`;
+  drawFittedText(ctx, identityLine, INSET + 14, metaY + 6, idMaxW, metaH - 12, 1, 22, 16, 700, 'left', true);
+
+  // 5. Four Stats Row (y = 384..450) using shared SWIPE_STATS & SWIPE_STAT_LABELS
+  const statsY = 384;
+  const statsH = 66;
+  const statGap = 10;
+  const colW = Math.floor((INNER_WIDTH - statGap * 3) / 4);
+
+  SWIPE_STATS.forEach((stat, index) => {
+    const x = INSET + index * (colW + statGap);
+    const w = index === 3 ? INNER_WIDTH - (colW + statGap) * 3 : colW;
+    const value = board.finalStats[stat];
+    const atEdge = value <= 0 || value >= 100;
+
+    ctx.fillStyle = atEdge ? '#FDE7E3' : ink.surface;
+    ctx.strokeStyle = atEdge ? ink.accent : ink.line;
+    ctx.lineWidth = atEdge ? 2.5 : 1.5;
+    roundedRect(ctx, x, statsY, w, statsH, 8);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillStyle = atEdge ? ink.accent : ink.muted;
+    ctx.font = `700 18px ${fonts.body}`;
+    ctx.fillText(SWIPE_STAT_LABELS[stat], x + 12, statsY + 8);
+
+    if (atEdge) {
+      ctx.textAlign = 'right';
+      ctx.font = `800 15px ${fonts.title}`;
+      ctx.fillText(value <= 0 ? '归零' : '爆满', x + w - 10, statsY + 10);
+    }
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = atEdge ? ink.accent : ink.text;
+    ctx.font = `900 30px ${fonts.title}`;
+    ctx.fillText(String(value), x + 12, statsY + 30);
   });
-  if (relicNames.length > 0) {
-    ctx.fillStyle = ink.muted;
-    drawWrapped(ctx, `家当：${relicNames.join('、')}`, INSET, 541, INNER_WIDTH, 55, 24, 20);
-  }
+
+  // 6. Relics shortNames row (y = 458..512, height = 54, wraps cleanly for 0..4 items)
+  const relicY = 458;
+  const relicH = 54;
+  const relicText = board.relicNames.length > 0
+    ? `随身奇物：${board.relicNames.join(' · ')}`
+    : '随身奇物：仅凭一把大喇叭';
+  ctx.fillStyle = ink.muted;
+  drawFittedText(ctx, relicText, INSET + 2, relicY, INNER_WIDTH - 4, relicH, 2, 22, 18, 700, 'left', true);
+
+  // 7. Challenge Big Banner (y = 518..562, bottom margin = 38px >= 36px)
+  const challengeY = 518;
+  const challengeH = HEIGHT - INSET - challengeY;
+  ctx.fillStyle = ink.text;
+  ctx.strokeStyle = ink.sun;
+  ctx.lineWidth = 3;
+  roundedRect(ctx, INSET, challengeY, INNER_WIDTH, challengeH, 8);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = ink.sun;
+  drawFittedText(
+    ctx,
+    board.challengeLine,
+    INSET + 14,
+    challengeY + 4,
+    INNER_WIDTH - 28,
+    challengeH - 8,
+    1,
+    26,
+    20,
+    900,
+    'center',
+    true,
+  );
+
   return canvas;
 }

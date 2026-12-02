@@ -1,101 +1,417 @@
 [
   {
     "id": "CARD_MODERN_CORN",
-    "name": "高产耐旱玉米良种",
+    "name": "玉米良种",
+    "shortName": "玉米",
     "rarity": "SSR",
     "icon": "art/items/corn.png",
-    "summary": "每过五张牌，卖余粮得家资。饥荒牌扣点减半；耐旱也得浇水。",
+    "unlockCost": 0,
+    "summary": "每逢第5、10、15等幕，牌前银粮不高于62，结算时卖余粮加7。",
+    "rules": [
+      {
+        "kind": "add_delta",
+        "every": 5,
+        "when": {
+          "op": "compare",
+          "field": "silver",
+          "comparator": "lte",
+          "value": 62
+        },
+        "delta": {
+          "silver": 7
+        },
+        "toast": "卖了这一茬余粮，留种那袋没动。"
+      }
+    ],
     "passiveHooks": {
-      "everyNCards": { "interval": 5, "delta": { "silver": 6 }, "toast": "留足种粮，余下的玉米卖了个好价。" },
-      "guardTag": { "tag": "famine", "scaleNegativeDelta": 0.5 },
-      "hijackWeightMultiplier": 1.8
-    },
-    "unlockCost": 0
+      "hijackWeightMultiplier": 1.25
+    }
   },
   {
     "id": "CARD_MODERN_GLUE",
-    "name": "502强力胶与折叠军刀",
+    "name": "502 强力胶",
+    "shortName": "502",
     "rarity": "R",
     "icon": "art/items/glue.png",
-    "summary": "工艺牌扣点减半。能补小件，承重的活还得找木匠。",
+    "unlockCost": 0,
+    "summary": "每局可锁住一项指标两次实际结算，得失一并锁住，不挡卡式退场。",
+    "rules": [
+      {
+        "kind": "lock_stat",
+        "commits": 2
+      }
+    ],
     "passiveHooks": {
-      "guardTag": { "tag": "craft", "scaleNegativeDelta": 0.5 },
-      "hijackWeightMultiplier": 1.8
-    },
-    "unlockCost": 0
+      "hijackWeightMultiplier": 1.25,
+      "charges": {
+        "initial": 1,
+        "max": 1,
+        "label": "锁定次数"
+      }
+    }
   },
   {
     "id": "CARD_MODERN_FLASHLIGHT",
-    "name": "手摇发电强光手电",
+    "name": "手摇手电",
+    "shortName": "手电",
     "rarity": "SR",
     "icon": "art/items/flashlight.png",
-    "summary": "夜巡牌扣点减半。手摇就能照路，看清脚印不等于认出人。",
+    "unlockCost": 0,
+    "summary": "照见夜巡、渡口和工艺牌上已触发的风险，显示具体几率。",
+    "rules": [
+      {
+        "kind": "risk_scan",
+        "tags": [
+          "night_patrol",
+          "flood",
+          "craft"
+        ]
+      }
+    ],
     "passiveHooks": {
-      "guardTag": { "tag": "night_patrol", "scaleNegativeDelta": 0.5 },
-      "hijackWeightMultiplier": 1.8
-    },
-    "unlockCost": 0
+      "hijackWeightMultiplier": 1.25
+    }
   },
   {
     "id": "CARD_NATIVE_BOWL",
-    "name": "粗陶乞食破碗",
+    "name": "粗陶破碗",
+    "shortName": "破碗",
     "rarity": "N",
     "icon": "art/items/bowl.png",
-    "summary": "家资不高于25时，免除盗匪牌和官府牌的扣点，另得2点家资。挡不住危险选择。",
+    "unlockCost": 0,
+    "summary": "牌前银粮不高于24，遇市集或饥荒牌：银粮+6、官威−4。",
+    "rules": [
+      {
+        "kind": "add_delta",
+        "tags": [
+          "market",
+          "famine"
+        ],
+        "when": {
+          "op": "compare",
+          "field": "silver",
+          "comparator": "lte",
+          "value": 24
+        },
+        "delta": {
+          "silver": 6,
+          "authority": -4
+        },
+        "toast": "碗底漏汤，没漏掉掌柜找的零钱。"
+      }
+    ],
     "passiveHooks": {
-      "lowStatShield": { "stat": "silver", "max": 25, "blockTags": ["bandit", "official"], "bonusDelta": { "silver": 2 } },
-      "hijackWeightMultiplier": 1.8
-    },
-    "unlockCost": 0
+      "hijackWeightMultiplier": 1.25
+    }
   },
   {
     "id": "CARD_MODERN_CALCULATOR",
-    "name": "太阳能简易计算器",
+    "name": "太阳能计算器",
+    "shortName": "计算器",
     "rarity": "SR",
     "icon": "art/items/calculator.png",
-    "summary": "查账牌的加点变为1.5倍。能算快，不能替你核对货和人。",
+    "unlockCost": 0,
+    "summary": "显示左右和三种喊话成功时的精确净值，不提前揭开风险结果。",
+    "rules": [
+      {
+        "kind": "precise_preview"
+      }
+    ],
     "passiveHooks": {
-      "boostTag": { "tag": "accounting", "scalePositiveDelta": 1.5 },
-      "hijackWeightMultiplier": 1.8
-    },
-    "unlockCost": 40
+      "hijackWeightMultiplier": 1.25
+    }
   },
   {
     "id": "CARD_MODERN_ANTIBIOTIC",
     "name": "抗生素与防疫手册",
+    "shortName": "防疫手册",
     "rarity": "SSR",
     "icon": "art/items/antibiotic.png",
-    "summary": "疫病牌扣点变为原来的35%。随身有3份药片，用药选项会消耗；是否用药由郎中判断。",
+    "unlockCost": 0,
+    "summary": "只有体魄单独落到0时，郎中接班一次，体魄回到24；不挡卡式退场。",
+    "rules": [
+      {
+        "kind": "protect_edge",
+        "stat": "physique",
+        "edge": "min",
+        "restore": 24
+      }
+    ],
     "passiveHooks": {
-      "guardTag": { "tag": "epidemic", "scaleNegativeDelta": 0.35 },
-      "charges": { "initial": 3, "max": 4, "label": "药片" },
-      "hijackWeightMultiplier": 1.8
-    },
-    "unlockCost": 60
+      "hijackWeightMultiplier": 1.25,
+      "charges": {
+        "initial": 1,
+        "max": 1,
+        "label": "护持次数"
+      }
+    }
   },
   {
     "id": "CARD_MODERN_LIGHTER",
-    "name": "防风打火机与醒脑油",
+    "name": "防风打火机",
+    "shortName": "打火机",
     "rarity": "R",
     "icon": "art/items/lighter.png",
-    "summary": "风雨牌扣点减半，点火选项消耗燃料，起初有3格。醒脑油是外用的。",
+    "unlockCost": 0,
+    "summary": "用一格燃料换一张普通牌；每幕限一次，固定牌、短剧、金牌不能换。",
+    "rules": [
+      {
+        "kind": "redraw_normal"
+      }
+    ],
     "passiveHooks": {
-      "guardTag": { "tag": "weather", "scaleNegativeDelta": 0.5 },
-      "charges": { "initial": 3, "max": 3, "label": "燃料" },
-      "hijackWeightMultiplier": 1.8
-    },
-    "unlockCost": 30
+      "hijackWeightMultiplier": 1.25,
+      "charges": {
+        "initial": 1,
+        "max": 2,
+        "label": "燃料"
+      }
+    }
   },
   {
     "id": "CARD_NATIVE_BOOK",
-    "name": "旧蒙书与小杆秤",
+    "name": "蒙书与杆秤",
+    "shortName": "蒙书杆秤",
     "rarity": "R",
     "icon": "art/items/book.png",
-    "summary": "官府牌的加点变为1.35倍。能看懂告示，也有秤可当面验货。",
+    "unlockCost": 0,
+    "summary": "查账牌原本要扣的银粮乘0.75。",
     "passiveHooks": {
-      "boostTag": { "tag": "official", "scalePositiveDelta": 1.35 },
-      "hijackWeightMultiplier": 1.8
-    },
-    "unlockCost": 35
+      "hijackWeightMultiplier": 1.25,
+      "guardTag": {
+        "tag": "accounting",
+        "stat": "silver",
+        "scaleNegativeDelta": 0.75
+      }
+    }
+  },
+  {
+    "id": "CARD_MODERN_TAPE_MEASURE",
+    "name": "卷尺",
+    "shortName": "卷尺",
+    "rarity": "R",
+    "icon": "vector:tape_measure",
+    "unlockCost": 0,
+    "summary": "工艺牌原本要扣的体魄乘0.70。",
+    "passiveHooks": {
+      "guardTag": {
+        "tag": "craft",
+        "stat": "physique",
+        "scaleNegativeDelta": 0.7
+      }
+    }
+  },
+  {
+    "id": "CARD_MODERN_RADIO",
+    "name": "老式收音机",
+    "shortName": "收音机",
+    "rarity": "SR",
+    "icon": "vector:radio",
+    "unlockCost": 0,
+    "summary": "传闻或夜巡牌不用喇叭且继续，额外充一格进度。",
+    "rules": [
+      {
+        "kind": "charge_progress",
+        "tags": [
+          "rumour",
+          "night_patrol"
+        ],
+        "amount": 1
+      }
+    ]
+  },
+  {
+    "id": "CARD_MODERN_RUBBER_STAMP",
+    "name": "回执胶章",
+    "shortName": "回执章",
+    "rarity": "R",
+    "icon": "vector:rubber_stamp",
+    "unlockCost": 35,
+    "summary": "牌前官威至少70，遇官府牌：人脉+3、官威−7。",
+    "rules": [
+      {
+        "kind": "add_delta",
+        "tags": [
+          "official"
+        ],
+        "when": {
+          "op": "compare",
+          "field": "authority",
+          "comparator": "gte",
+          "value": 70
+        },
+        "delta": {
+          "network": 3,
+          "authority": -7
+        },
+        "toast": "回执有人签了，这回不必事事经你手。"
+      }
+    ]
+  },
+  {
+    "id": "CARD_MODERN_THERMOS",
+    "name": "保温壶",
+    "shortName": "保温壶",
+    "rarity": "R",
+    "icon": "vector:thermos",
+    "unlockCost": 45,
+    "summary": "每逢四的倍数幕，牌前体魄不高于45：体魄+6、银粮−3。",
+    "rules": [
+      {
+        "kind": "add_delta",
+        "every": 4,
+        "when": {
+          "op": "compare",
+          "field": "physique",
+          "comparator": "lte",
+          "value": 45
+        },
+        "delta": {
+          "physique": 6,
+          "silver": -3
+        },
+        "toast": "热汤喝上了，汤钱不因自带壶打折。"
+      }
+    ]
+  },
+  {
+    "id": "CARD_MODERN_CARBON_PAPER",
+    "name": "复写纸",
+    "shortName": "复写纸",
+    "rarity": "SR",
+    "icon": "vector:carbon_paper",
+    "unlockCost": 55,
+    "summary": "牌前人脉不高于35，遇查账牌：银粮−4、人脉+7。",
+    "rules": [
+      {
+        "kind": "add_delta",
+        "tags": [
+          "accounting"
+        ],
+        "when": {
+          "op": "compare",
+          "field": "network",
+          "comparator": "lte",
+          "value": 35
+        },
+        "delta": {
+          "silver": -4,
+          "network": 7
+        },
+        "toast": "街坊拿到了各自的副本，纸钱记在你账上。"
+      }
+    ]
+  },
+  {
+    "id": "CARD_MODERN_TALLY_COUNTER",
+    "name": "手按计数器",
+    "shortName": "计数器",
+    "rarity": "SR",
+    "icon": "vector:tally_counter",
+    "unlockCost": 65,
+    "summary": "每逢四的倍数幕，牌前人脉至少60：人脉−7、官威+4。",
+    "rules": [
+      {
+        "kind": "add_delta",
+        "every": 4,
+        "when": {
+          "op": "compare",
+          "field": "network",
+          "comparator": "gte",
+          "value": 60
+        },
+        "delta": {
+          "network": -7,
+          "authority": 4
+        },
+        "toast": "按号办事，几个想插队的熟人转身就走。"
+      }
+    ]
+  },
+  {
+    "id": "CARD_MODERN_INSULATED_BAG",
+    "name": "保冷饭盒",
+    "shortName": "保冷盒",
+    "rarity": "R",
+    "icon": "vector:insulated_bag",
+    "unlockCost": 75,
+    "summary": "疫病牌跑腿送饭时，原本要扣的体魄乘0.75。",
+    "passiveHooks": {
+      "guardTag": {
+        "tag": "epidemic",
+        "stat": "physique",
+        "scaleNegativeDelta": 0.75
+      }
+    }
+  },
+  {
+    "id": "CARD_MODERN_SPARE_CELL",
+    "name": "一号备用电池",
+    "shortName": "备用电池",
+    "rarity": "SR",
+    "icon": "vector:spare_cell",
+    "unlockCost": 90,
+    "summary": "拿到手就补1格电，不超过喇叭上限。",
+    "rules": [
+      {
+        "kind": "pickup_charge",
+        "amount": 1
+      }
+    ]
+  },
+  {
+    "id": "CARD_MODERN_FOLDING_SIGN",
+    "name": "折叠号牌",
+    "shortName": "折叠号牌",
+    "rarity": "R",
+    "icon": "vector:folding_sign",
+    "unlockCost": 105,
+    "summary": "牌前官威不高于25，遇赶路或洪水牌：体魄−4、官威+7。",
+    "rules": [
+      {
+        "kind": "add_delta",
+        "tags": [
+          "travel",
+          "flood"
+        ],
+        "when": {
+          "op": "compare",
+          "field": "authority",
+          "comparator": "lte",
+          "value": 25
+        },
+        "delta": {
+          "physique": -4,
+          "authority": 7
+        },
+        "toast": "号牌立得高，排到队尾也认得你。"
+      }
+    ]
+  },
+  {
+    "id": "CARD_MODERN_EARPLUGS",
+    "name": "隔音耳塞",
+    "shortName": "耳塞",
+    "rarity": "SSR",
+    "icon": "vector:earplugs",
+    "unlockCost": 120,
+    "summary": "牌前人脉至少65，领拍时体魄+2、人脉−8。",
+    "rules": [
+      {
+        "kind": "add_delta",
+        "mode": "dance",
+        "when": {
+          "op": "compare",
+          "field": "network",
+          "comparator": "gte",
+          "value": 65
+        },
+        "delta": {
+          "physique": 2,
+          "network": -8
+        },
+        "toast": "你戴上耳塞，后头喊续场的终于打住。"
+      }
+    ]
   }
 ]

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { getReignsMingContent } from '../src/reigns/loader.ts';
 import { validateReignsContent } from '../src/reigns/validator.ts';
+import { MEGAPHONE_MODES } from '../src/reigns/types.ts';
 
 const { bundle } = getReignsMingContent();
 
@@ -14,8 +15,40 @@ function assertIssues(content, expected) {
   }
 }
 
-test('accepts the production reigns_ming content bundle with zero issues', () => {
+test('生产 schema v2 的牌、档期、短剧、结局和构筑目录全部通过校验', () => {
   assert.deepEqual(validateReignsContent(bundle), { ok: true, issues: [] });
+  assert.equal(bundle.manifest.schema_version, 2);
+  assert.equal(bundle.cards.length, 110);
+  assert.deepEqual(bundle.manifest.boss_schedule.map(({ turn, year }) => [turn, year]),
+    [[4, 1629], [9, 1633], [13, 1636], [18, 1641], [22, 1642], [25, 1643], [28, 1644], [30, 1645]]);
+  assert.equal(bundle.cards.filter(card => card.isGolden).length, 14);
+  assert.equal(bundle.cards.filter(card => card.arc?.beat === 1).length, 6);
+  assert.equal(bundle.cards.filter(card => card.injectionOnly).length, 15);
+  assert.equal(bundle.deaths.length, 39);
+  assert.equal(bundle.deaths.filter(death => death.triggerEdge === 'card').length, 30);
+  assert.equal(bundle.relics.length, 18);
+  assert.equal(bundle.relics.filter(relic => relic.unlockCost === 0).length, 10);
+  assert.equal(bundle.combos.length, 9);
+  assert.equal(bundle.manifest.talents.length, 6);
+  assert.equal(bundle.identities.length, 5);
+  for (const mode of MEGAPHONE_MODES) assert.equal(Object.keys(bundle.megaphone.modes[mode].fallbackTemplates).length, 13);
+});
+
+test('拒绝旧 schema、改变 Boss 档期和删除目录条目', () => {
+  const changed = structuredClone(bundle);
+  changed.manifest.schema_version = 1;
+  changed.manifest.boss_schedule[0].turn++;
+  changed.manifest.boss_schedule.pop();
+  changed.manifest.talents.pop();
+  changed.cards.pop();
+  changed.deaths.pop();
+  changed.relics.pop();
+  changed.combos.pop();
+  changed.identities.pop();
+  assertIssues(changed, [
+    ['manifest.json', '$', 'INVALID_SCHEMA_VERSION'], ['manifest.json', '$.boss_schedule[0]', 'INVALID_BOSS_SCHEDULE'],
+    ...['manifest', 'cards', 'deaths', 'relics', 'combos', 'identities'].map(name => [`${name}.json`, '$', 'INVALID_COUNT']),
+  ]);
 });
 
 test('rejects duplicate IDs', () => {
@@ -24,10 +57,15 @@ test('rejects duplicate IDs', () => {
   assertIssues(changed, [['cards.json', `$[${changed.cards.length - 1}].id`, 'DUPLICATE_ID']]);
 });
 
-test('rejects a dangling deathId on a swipe choice', () => {
+test('卡式退场只接受指定 ID，旧直接 deathId 不再生效', () => {
   const changed = structuredClone(bundle);
-  changed.cards[0].left.deathId = 'D_DOES_NOT_EXIST';
-  assertIssues(changed, [['cards.json', '$[0].left.deathId', 'MISSING_REFERENCE']]);
+  const index = changed.cards.findIndex(card => card.left.risk);
+  changed.cards[index].left.risk.deathId = 'D_DOES_NOT_EXIST';
+  changed.cards[0].left.deathId = 'D_DROWNING';
+  assertIssues(changed, [
+    ['cards.json', `$[${index}].left.risk.deathId`, 'INVALID_DEATH_TRIGGER'],
+    ['cards.json', '$[0].left.deathId', 'OBSOLETE_FIELD'],
+  ]);
 });
 
 test('requires both endpoint deaths for each of the four stats', () => {
@@ -35,7 +73,7 @@ test('requires both endpoint deaths for each of the four stats', () => {
     for (const edge of ['min', 'max']) {
       const changed = structuredClone(bundle);
       changed.deaths = changed.deaths.filter(death => death.triggerStat !== stat || death.triggerEdge !== edge);
-      assertIssues(changed, [['deaths.json', '$', 'MISSING_DEATH_FALLBACK']]);
+      assertIssues(changed, [['deaths.json', '$', 'MISSING_REFERENCE']]);
     }
   }
 });
@@ -43,22 +81,26 @@ test('requires both endpoint deaths for each of the four stats', () => {
 test('rejects a schedule reference to a missing Boss card', () => {
   const changed = structuredClone(bundle);
   changed.manifest.boss_schedule[0].card_id = 'B_DOES_NOT_EXIST';
-  assertIssues(changed, [['manifest.json', '$.boss_schedule[0].card_id', 'MISSING_REFERENCE']]);
+  assertIssues(changed, [['manifest.json', '$.boss_schedule[0]', 'INVALID_BOSS_SCHEDULE']]);
+  const missing = structuredClone(bundle);
+  missing.cards = missing.cards.filter(card => card.id !== missing.manifest.boss_schedule[0].card_id);
+  assertIssues(missing, [['cards.json', '$', 'MISSING_REFERENCE']]);
 });
 
-test('checks references in relic hijacks, card overrides and tag fallbacks', () => {
+test('检查劫持、逐牌模式和模板中悬空的引用；模板不得改旗或入队', () => {
   const changed = structuredClone(bundle);
-  const index = changed.cards.findIndex(card => card.hijacks?.length > 0);
+  const index = changed.cards.findIndex(card => card.hijacks?.length);
   const [hijack] = changed.cards[index].hijacks;
   hijack.relicId = 'CARD_DOES_NOT_EXIST';
   hijack.overrideChoice.injectCardIds = ['N_DOES_NOT_EXIST'];
-  changed.cards[0].megaphoneOverride.choice.deathId = 'D_DOES_NOT_EXIST';
-  changed.megaphone.fallbackTemplates.bandit.choice.injectCardIds = ['N_DOES_NOT_EXIST'];
+  changed.cards[0].megaphoneOverrides.clearance.choice.addFlags = ['F_UNKNOWN'];
+  changed.megaphone.modes.clearance.fallbackTemplates.bandit.choice.injectCardIds = ['N_DOES_NOT_EXIST'];
   assertIssues(changed, [
     ['cards.json', `$[${index}].hijacks[0].relicId`, 'MISSING_REFERENCE'],
     ['cards.json', `$[${index}].hijacks[0].overrideChoice.injectCardIds[0]`, 'MISSING_REFERENCE'],
-    ['cards.json', '$[0].megaphoneOverride.choice.deathId', 'MISSING_REFERENCE'],
-    ['megaphone.json', '$.fallbackTemplates["bandit"].choice.injectCardIds[0]', 'MISSING_REFERENCE'],
+    ['cards.json', '$[0].megaphoneOverrides.clearance.choice.addFlags[0]', 'MISSING_REFERENCE'],
+    ['megaphone.json', '$.modes.clearance.fallbackTemplates.bandit.choice.injectCardIds[0]', 'MISSING_REFERENCE'],
+    ['megaphone.json', '$.modes.clearance.fallbackTemplates.bandit', 'INVALID_TEMPLATE_STATE'],
   ]);
 });
 
@@ -69,29 +111,31 @@ test('rejects invalid opening stats, card weight and run length', () => {
   changed.cards[0].weight = 0;
   changed.manifest.total_cards_target = 9;
   assertIssues(changed, [
-    ['identities.json', '$[0].initialStats.physique', 'OUT_OF_RANGE'],
-    ['identities.json', '$[0].initialStats.silver', 'OUT_OF_RANGE'],
+    ['identities.json', '$[0].initialStats.physique', 'INVALID_IDENTITY_STAT'],
+    ['identities.json', '$[0].initialStats.silver', 'INVALID_IDENTITY_STAT'],
     ['cards.json', '$[0].weight', 'OUT_OF_RANGE'],
     ['manifest.json', '$.total_cards_target', 'OUT_OF_RANGE'],
   ]);
 });
 
-test('rejects overlong, blank and prohibited copy, including override dialogue', () => {
+test('去首尾空白，按 Unicode 码点限制印章 16、墓志铭 48、结果 52', () => {
   const changed = structuredClone(bundle);
-  const card = changed.cards[0];
-  card.prompt = '字'.repeat(36);
-  card.left.label = '字'.repeat(3);
-  card.right.label = '字'.repeat(11);
-  card.left.resultText = '字'.repeat(26);
-  card.right.resultText = '　 ';
-  card.megaphoneOverride.line = '自立为帝';
+  for (const [record, field, cap] of [[changed.deaths[0], 'name', 16], [changed.deaths[0], 'epitaph', 48], [changed.cards[0].left, 'resultText', 52]]) {
+    record[field] = `　${'𠮷'.repeat(cap)} `;
+  }
+  assert.deepEqual(validateReignsContent(changed), { ok: true, issues: [] });
+  for (const [record, field] of [[changed.deaths[0], 'name'], [changed.deaths[0], 'epitaph'], [changed.cards[0].left, 'resultText']]) {
+    record[field] += '𠮷';
+  }
+  changed.cards[0].right.resultText = '　 ';
+  changed.cards[0].prompt = '字'.repeat(73);
+  changed.cards[0].left.label = '字'.repeat(21);
+  changed.cards[0].megaphoneOverrides.clearance.line = '自立为帝';
   assertIssues(changed, [
-    ['cards.json', '$[0].prompt', 'TEXT_LENGTH'],
-    ['cards.json', '$[0].left.label', 'TEXT_LENGTH'],
-    ['cards.json', '$[0].right.label', 'TEXT_LENGTH'],
-    ['cards.json', '$[0].left.resultText', 'TEXT_LENGTH'],
-    ['cards.json', '$[0].right.resultText', 'EMPTY_TEXT'],
-    ['cards.json', '$[0].megaphoneOverride.line', 'PROHIBITED_TEXT'],
+    ['deaths.json', '$[0].name', 'TEXT_LENGTH'], ['deaths.json', '$[0].epitaph', 'TEXT_LENGTH'],
+    ['cards.json', '$[0].left.resultText', 'TEXT_LENGTH'], ['cards.json', '$[0].right.resultText', 'EMPTY_TEXT'],
+    ['cards.json', '$[0].prompt', 'TEXT_LENGTH'], ['cards.json', '$[0].left.label', 'TEXT_LENGTH'],
+    ['cards.json', '$[0].megaphoneOverrides.clearance.line', 'PROHIBITED_TEXT'],
   ]);
 });
 
@@ -117,14 +161,14 @@ test('checks combo references to required relics, optional relics, injected card
     ['combos.json', `$[${pair}].requireRelics[0]`, 'MISSING_REFERENCE'],
     ['combos.json', `$[${either}].requireAnyRelic[0]`, 'MISSING_REFERENCE'],
     ['combos.json', `$[${pair}].injectCardIds[0]`, 'MISSING_REFERENCE'],
-    ['combos.json', `$[${pair}].titleId`, 'MISSING_REFERENCE'],
+    ['combos.json', `$[${pair}].titleId`, 'INVALID_COMBO_TITLE'],
   ]);
 });
 
-test('rejects a combo that needs more relics than the run can draft', () => {
+test('拒绝超过四槽才能凑齐的羁绊', () => {
   const changed = structuredClone(bundle);
-  changed.combos[0].requireRelics = changed.relics.slice(0, 4).map(relic => relic.id);
-  assertIssues(changed, [['combos.json', '$[0].requireRelics', 'UNREACHABLE_COMBO']]);
+  changed.combos[0].requireRelics = changed.relics.slice(0, 5).map(relic => relic.id);
+  assertIssues(changed, [['combos.json', '$[0]', 'UNREACHABLE_COMBO']]);
 });
 
 test('rejects a regular card in a combo and flags the displaced golden card', () => {
@@ -134,7 +178,7 @@ test('rejects a regular card in a combo and flags the displaced golden card', ()
   changed.combos[0].injectCardIds[0] = regular.id;
   assertIssues(changed, [
     ['combos.json', '$[0].injectCardIds[0]', 'INVALID_GOLDEN_CARD'],
-    ['cards.json', `$[${golden}].isGolden`, 'ORPHAN_GOLDEN_CARD'],
+    ['cards.json', `$[${golden}]`, 'INVALID_CARD_POOL'],
   ]);
 });
 
@@ -146,9 +190,9 @@ test('keeps golden injection exclusive to the owning combo', () => {
   changed.cards[0].left.injectCardIds = [goldenId];
   changed.manifest.boss_schedule.push({ turn: 7, year: 1631, act: 1, card_id: goldenId });
   assertIssues(changed, [
-    ['combos.json', `$[1].injectCardIds[${index}]`, 'DUPLICATE_GOLDEN_CARD'],
-    ['cards.json', '$[0].left.injectCardIds[0]', 'INVALID_GOLDEN_CARD'],
-    ['manifest.json', `$.boss_schedule[${changed.manifest.boss_schedule.length - 1}].card_id`, 'INVALID_BOSS_CARD'],
+    ['combos.json', `$[1].injectCardIds[${index}]`, 'INVALID_GOLDEN_CARD'],
+    ['cards.json', '$[0].left', 'INVALID_ARC_SUCCESSOR'],
+    ['manifest.json', `$.boss_schedule[${changed.manifest.boss_schedule.length - 1}]`, 'INVALID_BOSS_SCHEDULE'],
   ]);
 });
 
@@ -165,7 +209,7 @@ test('requires reciprocal links between combos and their titles', () => {
   changed.titles[index].comboId = changed.combos[1].id;
   assertIssues(changed, [
     ['combos.json', '$[0].titleId', 'INVALID_COMBO_TITLE'],
-    ['titles.json', `$[${index}].comboId`, 'INVALID_COMBO_TITLE'],
+    ['titles.json', `$[${index}]`, 'INVALID_COMBO_TITLE'],
   ]);
 });
 
@@ -189,22 +233,24 @@ test('validates title categories, achievable turn thresholds and nested conditio
     ['titles.json', `$[${index}].condition.conditions[0].value`, 'MISSING_REFERENCE'],
     ['titles.json', `$[${index}].condition.conditions[1].id`, 'MISSING_REFERENCE'],
     ['titles.json', `$[${index}].condition.conditions[2].id`, 'MISSING_REFERENCE'],
-    ['titles.json', `$[${index}].condition.conditions[3].comparator`, 'INVALID_CONDITION'],
+    ['titles.json', `$[${index}].condition.conditions[3]`, 'INVALID_CONDITION'],
     ['titles.json', `$[${milestone}].category`, 'INVALID_TITLE_CATEGORY'],
   ]);
 });
 
-test('rejects invalid boost factors and charge bounds in relic hooks', () => {
+test('拒绝非法词条倍率、余量和默认奇物定价', () => {
   const changed = structuredClone(bundle);
-  const boost = changed.relics.findIndex(relic => relic.passiveHooks?.boostTag);
+  const guarded = changed.relics.findIndex(relic => relic.passiveHooks?.guardTag);
   const charged = changed.relics.findIndex(relic => relic.passiveHooks?.charges);
-  changed.relics[boost].passiveHooks.boostTag.tag = 'unknown_tag';
-  changed.relics[boost].passiveHooks.boostTag.scalePositiveDelta = 0.5;
+  changed.relics[guarded].passiveHooks.guardTag.tag = 'unknown_tag';
+  changed.relics[guarded].passiveHooks.guardTag.scaleNegativeDelta = 1.5;
   changed.relics[charged].passiveHooks.charges.initial = changed.relics[charged].passiveHooks.charges.max + 1;
+  changed.relics[charged].unlockCost = 1;
   assertIssues(changed, [
-    ['relics.json', `$[${boost}].passiveHooks.boostTag.tag`, 'MISSING_REFERENCE'],
-    ['relics.json', `$[${boost}].passiveHooks.boostTag.scalePositiveDelta`, 'OUT_OF_RANGE'],
+    ['relics.json', `$[${guarded}].passiveHooks.guardTag.tag`, 'MISSING_REFERENCE'],
+    ['relics.json', `$[${guarded}].passiveHooks.guardTag.scaleNegativeDelta`, 'OUT_OF_RANGE'],
     ['relics.json', `$[${charged}].passiveHooks.charges.initial`, 'OUT_OF_RANGE'],
+    ['relics.json', `$[${charged}].unlockCost`, 'INVALID_RELIC_PRICE'],
   ]);
 });
 
@@ -219,51 +265,83 @@ test('checks combo effects against the supported scales, intervals and charged r
   assertIssues(changed, [
     ['combos.json', `$[${index}].effects.guardTags[0].scaleNegativeDelta`, 'OUT_OF_RANGE'],
     ['combos.json', `$[${index}].effects.megaphoneChargeIntervalOverride`, 'OUT_OF_RANGE'],
-    ['combos.json', `$[${index}].effects.bonusRelicCharges["${uncharged}"]`, 'INVALID_CHARGED_RELIC'],
+    ['combos.json', `$[${index}].effects.bonusRelicCharges.${uncharged}`, 'INVALID_CHARGED_RELIC'],
   ]);
 });
 
-test('hijacks may only consume a configured charge and require an existing combo', () => {
+test('劫持只许左右分支、已知羁绊且不得沿用旧耗量字段', () => {
   const changed = structuredClone(bundle);
-  const index = changed.cards.findIndex(card => card.hijacks?.[0]?.requiresComboId);
-  const hijack = changed.cards[index].hijacks[0];
-  hijack.consumeCharge = true;
-  hijack.requiresComboId = 'COMBO_MISSING';
-  const charged = changed.cards.findIndex(card => card.hijacks?.[0]?.consumeCharge === true && card !== changed.cards[index]);
-  changed.cards[charged].hijacks[0].consumeCharge = 'true';
+  const index = changed.cards.findIndex(card => card.hijacks?.length);
+  Object.assign(changed.cards[index].hijacks[0], { consumeCharge: true, side: 'pitch', requiresComboId: 'COMBO_MISSING' });
   assertIssues(changed, [
-    ['cards.json', `$[${index}].hijacks[0].consumeCharge`, 'INVALID_CHARGE_CONSUMPTION'],
+    ['cards.json', `$[${index}].hijacks[0].consumeCharge`, 'OBSOLETE_FIELD'],
     ['cards.json', `$[${index}].hijacks[0].requiresComboId`, 'MISSING_REFERENCE'],
-    ['cards.json', `$[${charged}].hijacks[0].consumeCharge`, 'INVALID_SHAPE'],
+    ['cards.json', `$[${index}].hijacks[0].side`, 'INVALID_HIJACK_SIDE'],
   ]);
 });
 
-test('rejects a card death referenced only by a global fallback or a disabled card', () => {
+test('概率、前置和失败净值的边界；只允许指定的一侧，不能复制到另一侧或喊话', () => {
   const changed = structuredClone(bundle);
-  const card = changed.cards.findIndex(entry => entry.id === 'N_CRUMBLING_WALL');
-  const death = changed.deaths.findIndex(entry => entry.id === changed.cards[card].right.deathId);
-  changed.megaphone.defaultFallback.choice.deathId = changed.deaths[death].id;
-  changed.cards[card].maxPerRun = 0;
+  const index = changed.cards.findIndex(card => card.id === 'N_CRUMBLING_WALL');
+  const card = changed.cards[index];
+  card.left.risk = structuredClone(card.right.risk);
+  card.left.risk.deathId = 'D_VICTORY_1645';
+  card.right.risk.chancePct = 100;
+  card.right.risk.when = { op: 'compare', field: 'authority', comparator: 'gt', value: 100 };
+  card.right.risk.failureDelta.authority = 23;
+  card.right.risk.failureText = card.right.resultText;
+  changed.megaphone.modes.pitch.defaultFallback.choice.risk = structuredClone(card.right.risk);
   assertIssues(changed, [
-    ['cards.json', `$[${card}].maxPerRun`, 'OUT_OF_RANGE'],
-    ['deaths.json', `$[${death}].id`, 'ORPHAN_DEATH'],
+    ['cards.json', `$[${index}].left.risk.deathId`, 'INVALID_DEATH_TRIGGER'],
+    ['cards.json', `$[${index}].right.risk.chancePct`, 'OUT_OF_RANGE'],
+    ['cards.json', `$[${index}].right.risk.when`, 'UNREACHABLE_CONDITION'],
+    ['cards.json', `$[${index}].right.risk.failureDelta.authority`, 'INVALID_DELTA'],
+    ['cards.json', `$[${index}].right.risk.failureText`, 'REUSED_RESULT'],
+    ['megaphone.json', '$.modes.pitch.defaultFallback.choice.risk.deathId', 'INVALID_DEATH_TRIGGER'],
+  ]);
+  delete card.right.risk;
+  assertIssues(changed, [['cards.json', `$[${index}].right.risk`, 'MISSING_RISK']]);
+});
+
+test('六链不许跳拍、回环、丢前置旗或改写确定退场的承诺', () => {
+  for (const root of bundle.cards.filter(card => card.arc?.beat === 1)) {
+    const changed = structuredClone(bundle);
+    const index = changed.cards.findIndex(card => card.arc?.id === root.arc.id && card.arc.beat === 2);
+    const tail = changed.cards[index];
+    tail.megaphoneOverrides.dance.choice.injectCardIds = [root.id];
+    delete tail.condition;
+    assertIssues(changed, [
+      ['cards.json', `$[${index}].arc`, 'INVALID_ARC'],
+      ['cards.json', `$[${index}].megaphoneOverrides.dance.choice`, 'INVALID_ARC_SUCCESSOR'],
+    ]);
+  }
+  const changed = structuredClone(bundle);
+  const index = changed.cards.findIndex(card => card.id === 'A_GLUE_4');
+  const risk = changed.cards[index].left.risk;
+  risk.kind = 'overreach';
+  risk.chancePct = 99;
+  risk.when.id = 'F_A_CORN_VOUCHER';
+  assertIssues(changed, [
+    ['cards.json', `$[${index}].left.risk.kind`, 'INVALID_RISK_TYPE'],
+    ['cards.json', `$[${index}].left.risk.chancePct`, 'OUT_OF_RANGE'],
+    ['cards.json', `$[${index}].left.risk.when`, 'INVALID_ARC_COMMITMENT'],
   ]);
 });
 
-test('counts explicit deaths from either a per-card megaphone or an eligible relic hijack', () => {
-  for (const override of [card => card.megaphoneOverride.choice, card => card.hijacks[0].overrideChoice]) {
-    const changed = structuredClone(bundle);
-    const card = changed.cards.find(entry => entry.id === 'N_CAMP_EPIDEMIC');
-    override(card).deathId = card.right.deathId;
-    delete card.right.deathId;
-    assert.deepEqual(validateReignsContent(changed), { ok: true, issues: [] });
-  }
-});
-
-test('rejects victory as an explicit death outcome', () => {
+test('逐牌三模式缺失、同模板三模式重复、13 标签缺口均拒绝', () => {
   const changed = structuredClone(bundle);
-  changed.cards[0].left.deathId = 'D_VICTORY_1645';
-  assertIssues(changed, [['cards.json', '$[0].left.deathId', 'INVALID_DEATH_TRIGGER']]);
+  delete changed.cards[0].megaphoneOverrides.pitch;
+  changed.cards[0].megaphoneOverrides.dance = structuredClone(changed.cards[0].megaphoneOverrides.clearance);
+  delete changed.megaphone.modes.dance.fallbackTemplates.flood;
+  const talent = changed.manifest.talents.findIndex(entry => entry.id === 'TAL_A_HEADSTART');
+  changed.manifest.talents[talent].requires = [];
+  changed.manifest.talents[talent].cost = 1;
+  assertIssues(changed, [
+    ['cards.json', '$[0].megaphoneOverrides', 'MISSING_MEGAPHONE_MODE'],
+    ['cards.json', '$[0].megaphoneOverrides', 'REUSED_MEGAPHONE_MODE'],
+    ['megaphone.json', '$.modes.dance.fallbackTemplates.flood', 'MISSING_MEGAPHONE_TEMPLATE'],
+    ['manifest.json', `$[${talent}]`, 'INVALID_TALENT_PRICE_OR_PREREQUISITE'],
+  ]);
 });
 
 test('rejects unknown and inherited-looking portrait keys', () => {
@@ -272,8 +350,8 @@ test('rejects unknown and inherited-looking portrait keys', () => {
   changed.cards[1].portraitKey = 'constructor';
   changed.cards[2].portraitKey = '__proto__';
   assertIssues(changed, [
-    ['cards.json', '$[0].portraitKey', 'INVALID_PORTRAIT_KEY'],
-    ['cards.json', '$[1].portraitKey', 'INVALID_PORTRAIT_KEY'],
-    ['cards.json', '$[2].portraitKey', 'INVALID_PORTRAIT_KEY'],
+    ['cards.json', '$[0].portraitKey', 'MISSING_REFERENCE'],
+    ['cards.json', '$[1].portraitKey', 'MISSING_REFERENCE'],
+    ['cards.json', '$[2].portraitKey', 'MISSING_REFERENCE'],
   ]);
 });

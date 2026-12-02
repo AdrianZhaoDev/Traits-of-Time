@@ -19,14 +19,20 @@ try {
     cards: bundle.cards.length,
     goldenCards: bundle.cards.filter(card => card.isGolden === true).length,
     bosses: bundle.manifest.boss_schedule.length,
+    arcs: new Set(bundle.cards.flatMap(card => card.arc ? [card.arc.id] : [])).size,
+    injectionOnlyCards: bundle.cards.filter(card => card.injectionOnly === true).length,
     deaths: bundle.deaths.length,
     realDeaths: bundle.deaths.filter(death => death.triggerEdge !== 'victory').length,
     relics: bundle.relics.length,
+    defaultRelics: bundle.relics.filter(relic => relic.unlockCost === 0).length,
+    talents: bundle.manifest.talents.length,
     combos: bundle.combos.length,
     titles: bundle.titles.length,
     identities: bundle.identities.length,
     hijacks: bundle.cards.reduce((count, card) => count + (card.hijacks?.length ?? 0), 0),
-    megaphoneOverrides: bundle.cards.filter(card => card.megaphoneOverride !== undefined).length,
+    megaphoneModes: Object.keys(bundle.megaphone.modes).length,
+    megaphoneOverrides: bundle.cards.filter(card => card.megaphoneOverrides !== undefined).length,
+    megaphoneTemplates: Object.values(bundle.megaphone.modes).reduce((count, mode) => count + Object.keys(mode.fallbackTemplates).length, 0),
   } : undefined;
   console.log(JSON.stringify({ ok, issues: issues.length, counts }));
   if (!ok) process.exitCode = 1;

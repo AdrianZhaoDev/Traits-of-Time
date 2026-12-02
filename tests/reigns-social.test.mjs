@@ -1,496 +1,507 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { parseReignsChallengeQuery } from '../src/reigns/share.ts';
-import { createReignsSocialPlatform } from '../src/reigns/social.ts';
+import { createReignsSocialPlatform, encodeReignsChallengeQuery, parseReignsChallengeQuery } from '../src/reigns/social.ts';
+import {
+  AD_UNIT_ID, canvasHost, CODEX, commit, EXIT_INPUTS, EXIT_SEED, installGlobals, inviteFor,
+  memoryStorage, newGame, SLOT_A, SLOT_B, wechatHost,
+} from './fixtures/reigns-route-a.mjs';
 
-const invite = { seed: 42, identityId: 'ID_SCHOLAR' };
-const query = { sv: '2', scene: 'reigns', seed: '42', identityId: invite.identityId };
+const invite = inviteFor(42);
 const base = 'https://example.test/game/';
-const challengeUrl = `${base}?${new URLSearchParams(query)}`;
-const adUnitId = 'adunit-0123456789abcdef';
-const payload = {
-  ...invite,
-  summary: {
-    victory: false,
-    deathId: 'D_FAMINE',
-    deathName: '没熬过荒年',
-    epitaph: '你留了一袋粮给家里。',
-    turnsSurvived: 18,
-    maxAct: 2,
-    finalYear: 1631,
-    identityTitle: '落第书生',
-    relicIds: ['RELIC_RADIO'],
-    activeCombos: [],
-    earnedTitles: [],
-    newTitleIds: [],
-    finalStats: { physique: 0, silver: 29, network: 60, authority: 11 },
-    reputationEarned: 12,
-    isNewDeath: true,
-  },
-  relicNames: ['收音机'],
-};
+const queryFor = value => Object.fromEntries(new URLSearchParams(encodeReignsChallengeQuery(value)));
+const challengeUrl = `${base}?${encodeReignsChallengeQuery(invite)}`;
 
-function web(t, { href = base, navigator = {}, createCanvas } = {}) {
-  const host = Object.assign(new EventTarget(), { location: { href }, navigator });
-  const social = createReignsSocialPlatform({ kind: 'web', canvas: { ownerDocument: { defaultView: host } }, createCanvas });
-  t.after(() => social.dispose());
-  return { host, social };
-}
-
-function replaceGlobal(t, name, value) {
-  const previous = Object.getOwnPropertyDescriptor(globalThis, name);
-  Object.defineProperty(globalThis, name, { configurable: true, writable: true, value });
-  t.after(() => {
-    if (previous) Object.defineProperty(globalThis, name, previous);
-    else delete globalThis[name];
-  });
-}
-
-function wechat(t, wx, { createCanvas, launchedAt, adUnitId } = {}) {
-  replaceGlobal(t, 'wx', wx);
+function wechat(t, { wx = wechatHost(), createCanvas = canvasHost, adUnitId = AD_UNIT_ID, launchedAt = 111 } = {}) {
+  installGlobals(t, { wx });
   const social = createReignsSocialPlatform({ kind: 'wechat', createCanvas }, launchedAt, { adUnitId });
   t.after(() => social.dispose());
-  return social;
+  return { social, wx };
 }
 
-function reportCanvas() {
-  const drawn = [];
-  const canvas = {
-    getContext: () => ({
-      fillRect() {},
-      measureText: text => ({ width: Array.from(text).length * 12 }),
-      fillText: text => drawn.push(text),
-    }),
-  };
-  return { drawn, canvas };
+function web(t, { href = base, navigator = {}, createCanvas = canvasHost } = {}) {
+  const host = Object.assign(new EventTarget(), { location: { href }, navigator });
+  const canvas = { ownerDocument: { defaultView: host } };
+  const social = createReignsSocialPlatform({ kind: 'web', canvas, createCanvas });
+  t.after(() => social.dispose());
+  return { social, host };
 }
 
-function videos({ legacyOptions = false } = {}) {
-  const ads = [];
-  const calls = [];
-  return {
-    ads, calls,
-    createRewardedVideoAd(options) {
-      calls.push(options);
-      if (legacyOptions && ('multiton' in options || 'disableFallbackSharePage' in options)) {
-        throw new TypeError('旧基础库不接受附加选项');
-      }
-      const ad = {
-        showCalls: 0,
-        destroyed: false,
-        load() { return new Promise((resolve, reject) => { this.resolveLoad = resolve; this.rejectLoad = reject; }); },
-        async show() { this.showCalls++; },
-        onError(cb) { this.error = cb; },
-        offError(cb) { if (cb === this.error) this.error = undefined; },
-        onClose(cb) { this.close = cb; },
-        offClose(cb) { if (cb === this.close) this.close = undefined; },
-        destroy() { this.destroyed = true; },
-      };
-      ads.push(ad);
-      return ad;
-    },
-  };
+function game(t, social, storage) {
+  const session = newGame({ social, storage });
+  t.after(() => session.controller.dispose());
+  return session;
 }
 
-async function finishLoad(ad) {
-  ad.resolveLoad();
+function ending(controller, seed = EXIT_SEED) {
+  controller.startNewRun(seed);
+  if (controller.snapshot.overlay === 'restart') controller.confirmRestart();
+  for (const input of EXIT_INPUTS) commit(controller, input);
+  if (controller.snapshot.overlay === 'revivePrompt') controller.declineRevive(controller.snapshot.rewardOffers[0].request.key);
+  assert.equal(controller.snapshot.overlay, 'ending');
+}
+
+function payload() {
+  const { controller } = newGame();
+  ending(controller);
+  const { endingReport: board } = controller.snapshot;
+  return { key: 'web-ending', invite, board };
+}
+
+async function makeReady(social, ad) {
+  ad.loaded();
   await Promise.resolve();
+  assert.equal(social.rewardReady, true);
 }
 
-test('微信冷启动读取同种子邀请与真实启动时间', t => {
-  const social = wechat(t, { getLaunchOptionsSync: () => ({ query }) }, { launchedAt: 123 });
-  assert.equal(social.launchedAt, 123);
-  const pending = social.getPendingChallenge();
-  assert.deepEqual(pending, invite);
-  pending.seed = 1;
-  assert.deepEqual(social.getPendingChallenge(), invite);
-});
-
-test('微信忽略非法冷暖启动参数', t => {
-  let show;
-  const social = wechat(t, {
-    getLaunchOptionsSync: () => ({ query: { ...query, seed: '9007199254740992' } }),
-    onShow(cb) { show = cb; },
-  });
-  const arrivals = [];
-  social.onChallenge(value => arrivals.push(value));
-  for (const fields of [{ sv: '1' }, { scene: 'story' }, { seed: '-1' }, { identityId: '' }, { identityId: '\ud800' }]) {
-    show({ query: { ...query, ...fields }, scene: 1007 });
+test('v3 同身份挑战严格往返，种子端点可用且不宽松转换', () => {
+  for (const seed of [0, 42, 0xffffffff]) {
+    const value = inviteFor(seed);
+    assert.equal(encodeReignsChallengeQuery(value), `sv=3&scene=reigns&cv=${value.contentVersion}&seed=${seed}&identityId=${value.identityId}`);
+    assert.deepEqual(parseReignsChallengeQuery(queryFor(value)), value);
   }
-  assert.equal(social.getPendingChallenge(), null);
-  assert.deepEqual(arrivals, []);
-});
-
-test('微信仅在聊天卡显式重入后再派发已处理的同参数挑战', t => {
-  let show;
-  const social = wechat(t, {
-    getLaunchOptionsSync: () => ({ query }),
-    onShow(cb) { show = cb; },
-  });
-  const arrivals = [];
-  const unsubscribe = social.onChallenge(value => arrivals.push(value));
-  show({ query, scene: 1007 });
-  social.clearPendingChallenge({ ...invite, identityId: 'ID_OTHER' });
-  assert.deepEqual(social.getPendingChallenge(), invite);
-  assert.deepEqual(arrivals, []);
-  social.clearPendingChallenge(invite);
-  show({ query, scene: 1001 });
-  show({ query });
-  assert.equal(social.getPendingChallenge(), null);
-
-  for (const scene of [1007, 1008, 1044, 1096]) {
-    show({ query, scene });
-    show({ query, scene });
-    assert.deepEqual(social.getPendingChallenge(), invite);
-    social.clearPendingChallenge(invite);
+  for (const seed of ['', '01', '-0', '-1', '1e2', '+1', '1.0', ' 1', '0x2a', '4294967296', '%34%32', 42, null]) {
+    assert.equal(parseReignsChallengeQuery({ ...queryFor(invite), seed }), null, String(seed));
   }
-  assert.deepEqual(arrivals, [invite, invite, invite, invite]);
-
-  const alternative = { seed: 42, identityId: 'ID_OTHER' };
-  show({ query: { ...query, identityId: alternative.identityId }, scene: 1001 });
-  social.clearPendingChallenge(invite);
-  assert.deepEqual(social.getPendingChallenge(), alternative);
-  unsubscribe();
-  show({ query, scene: 1007 });
-  assert.deepEqual(arrivals, [invite, invite, invite, invite, alternative]);
+  for (const change of [{ sv: '2' }, { sv: 3 }, { scene: 'other' }, { cv: '' }, { cv: '.x' }, { cv: 'a%2Fb' }, { cv: 'x'.repeat(65) },
+    { identityId: 'id_x' }, { identityId: 'ID/X' }, { identityId: 'I'.repeat(65) }]) {
+    assert.equal(parseReignsChallengeQuery({ ...queryFor(invite), ...change }), null, JSON.stringify(change));
+  }
+  for (const change of [{ version: 2 }, { seed: 2 ** 32 }, { seed: -1 }, { seed: 1.5 }, { seed: NaN }, { seed: '42' }, { identityId: 'id_x' }, { contentVersion: '!' }]) {
+    assert.throws(() => encodeReignsChallengeQuery({ ...invite, ...change }), RangeError);
+  }
 });
 
-test('Web 冷启动与 popstate 解析挑战，重复的协议键不被采信', t => {
-  const { host, social } = web(t, { href: challengeUrl });
-  const arrivals = [];
-  social.onChallenge(value => arrivals.push(value));
-  assert.deepEqual(social.getPendingChallenge(), invite);
-  social.clearPendingChallenge(invite);
-  for (const href of [`${challengeUrl}&seed=42`, `${challengeUrl}&identityId=ID_OTHER`]) {
-    host.location.href = href;
+test('微信冷启动、普通回前台与点击聊天卡重入分别处理；旧 v2 和坏 seed 不取代邀请', t => {
+  const wx = wechatHost();
+  wx.getLaunchOptionsSync = () => ({ scene: 1007, query: queryFor(invite) });
+  const { social } = wechat(t, { wx });
+  const { controller, store } = game(t, social);
+  assert.equal(social.launchedAt, 111);
+  assert.deepEqual(controller.snapshot.pendingChallenge, invite);
+  controller.startChallengeRun(controller.snapshot.pendingChallenge);
+  const run = store.readRun().run;
+  assert.equal(run.seed, invite.seed);
+  assert.equal(run.identityId, invite.identityId);
+  assert.equal(controller.snapshot.pendingChallenge, null);
+  wx.show({ scene: 1001, query: queryFor(invite) });
+  assert.equal(controller.snapshot.pendingChallenge, null);
+  wx.show({ scene: 1007, query: queryFor(invite) });
+  assert.deepEqual(controller.snapshot.pendingChallenge, invite);
+  for (const bad of [{ sv: '2' }, { seed: '000' }, { seed: '4294967296' }]) wx.show({ scene: 1007, query: { ...queryFor(invite), ...bad } });
+  assert.deepEqual(controller.snapshot.pendingChallenge, invite);
+  controller.dismissChallenge();
+  assert.equal(social.getPendingChallenge(), null);
+  assert.deepEqual(store.readRun().run, run);
+});
+
+test('有效语法的过期版本和未知身份由控制器拒绝：冷、暖启动都不改当前档', t => {
+  const { storage, controller: original } = newGame();
+  original.startNewRun(4);
+  const raw = [...storage.bytes];
+  const wx = wechatHost();
+  const expired = { ...invite, contentVersion: '0.3.0-phase3' };
+  const removed = { ...invite, identityId: 'ID_REMOVED' };
+  wx.getLaunchOptionsSync = () => ({ scene: 1007, query: queryFor(expired) });
+  const { social } = wechat(t, { wx });
+  const { controller } = game(t, social, storage);
+  assert.equal(controller.snapshot.pendingChallenge, null);
+  assert.match(controller.snapshot.notice, /挑战已过期或身份不可用/);
+  wx.show({ scene: 1008, query: queryFor(removed) });
+  assert.equal(social.getPendingChallenge(), null);
+  controller.startChallengeRun(removed);
+  assert.equal(controller.snapshot.overlay, null);
+  assert.deepEqual([...storage.bytes], raw);
+});
+
+test('Web 冷启动与 popstate 读取连结，拒绝重复的任一协议键', t => {
+  const { social, host } = web(t, { href: `${challengeUrl}&seed=0` });
+  assert.equal(social.getPendingChallenge(), null);
+  const seen = [];
+  social.onChallenge(value => seen.push(value));
+  for (const [key, value] of Object.entries(queryFor(invite))) {
+    host.location.href = `${challengeUrl}&${key}=${value}`;
     host.dispatchEvent(new Event('popstate'));
-    assert.equal(social.getPendingChallenge(), null);
   }
-  host.location.href = `${base}?sv=2&scene=reigns&seed=43`;
-  host.dispatchEvent(new Event('popstate'));
-  host.dispatchEvent(new Event('popstate'));
-  assert.deepEqual(arrivals, [{ seed: 43 }]);
-  social.clearPendingChallenge({ seed: 43 });
+  assert.deepEqual(seen, []);
   host.location.href = challengeUrl;
   host.dispatchEvent(new Event('popstate'));
-  assert.deepEqual(arrivals, [{ seed: 43 }, invite]);
+  assert.deepEqual(seen, [invite]);
+  social.clearPendingChallenge(invite);
+  host.dispatchEvent(new Event('popstate'));
+  assert.deepEqual(seen, [invite, invite]);
+  social.dispose();
+  host.location.href = `${base}?${encodeReignsChallengeQuery(inviteFor(3))}`;
+  host.dispatchEvent(new Event('popstate'));
+  assert.deepEqual(seen, [invite, invite]);
 });
 
-test('Web 原生分享取消不复制链接，分享中的并发请求不再开面板', async t => {
-  let cancel;
-  let opens = 0;
-  let copies = 0;
-  const { social } = web(t, {
-    navigator: {
-      share() { opens++; return new Promise((_, reject) => { cancel = reject; }); },
-      clipboard: { async writeText() { copies++; } },
-    },
+test('右上角转发菜单常驻首页、活动局、终局；第二期 PNG 出错也只发本期邀请', async t => {
+  let exports = 0;
+  const { social, wx } = wechat(t, { adUnitId: '', createCanvas() {
+    return Object.assign(canvasHost(), { toTempFilePathSync(options) {
+      assert.deepEqual(options, { fileType: 'png' });
+      if (++exports === 2) throw new Error('temp file failed');
+      return 'wxfile://tmp/report-1.png';
+    } });
+  } });
+  const { controller } = game(t, social);
+  const menu = wx.menu;
+  const home = menu();
+  assert.deepEqual(home, { title: '穿越了这次我带大喇叭逆袭' });
+  controller.startNewRun(EXIT_SEED);
+  const currentInvite = inviteFor(EXIT_SEED, controller.snapshot.run.identityId);
+  assert.deepEqual(menu(), { title: '同身份开新局｜敢撑过第30幕吗？', query: encodeReignsChallengeQuery(currentInvite) });
+  for (const input of EXIT_INPUTS.slice(0, -1)) commit(controller, input);
+  commit(controller, EXIT_INPUTS.at(-1), false);
+  assert.match(menu().title, /同身份开新局/);
+  assert.equal(exports, 0);
+  controller.ackFeedback(controller.snapshot.feedback.outcome.key);
+  const first = menu();
+  assert.match(first.title, /大明奇葩号外.*第6幕/);
+  assert.equal(first.imageUrl, 'wxfile://tmp/report-1.png');
+  assert.equal(first.query, encodeReignsChallengeQuery(currentInvite));
+  await controller.shareEndingReport();
+  assert.deepEqual(wx.shares, [first]);
+  assert.match(controller.snapshot.notice, /已调起/);
+  assert.equal(exports, 1);
+  controller.goHome();
+  assert.deepEqual(menu(), home);
+
+  // 第二期用不同种子和身份。致退场牌走真实存档；换局清掉上期 PNG 缓存。
+  controller.startNewRun(4);
+  controller.confirmRestart();
+  commit(controller, 'right');
+  while (controller.snapshot.overlay === 'relicDraft' || controller.snapshot.activeCard) {
+    commit(controller, controller.snapshot.draft?.state.offers[0] ?? 'left');
+  }
+  assert.equal(controller.snapshot.overlay, 'ending');
+  const second = menu();
+  assert.match(second.title, /大明奇葩号外/);
+  assert.notEqual(second.query, first.query);
+  assert.deepEqual(parseReignsChallengeQuery(Object.fromEntries(new URLSearchParams(second.query))), inviteFor(4, controller.snapshot.run.identityId));
+  assert.equal(second.imageUrl, undefined);
+  await controller.shareEndingReport();
+  assert.deepEqual(wx.shares, [first]);
+  assert.match(controller.snapshot.notice, /无法导出或分享/);
+  assert.equal(exports, 2);
+  assert.deepEqual(wx.menus, [{ menus: ['shareAppMessage'] }]);
+  assert.equal(wx.menu, menu);
+});
+
+test('Web 支持文件时分享信封与 PNG，不支持文件时保留文字链接', async t => {
+  const shares = [];
+  let filesSupported = true;
+  const { social } = web(t, { href: `${base}?utm_source=local#old`, navigator: {
+    canShare: data => filesSupported && data.files[0].type === 'image/png', share: async data => { shares.push(data); },
+  }, createCanvas() {
+    return Object.assign(canvasHost(), { toDataURL(type) {
+      assert.equal(type, 'image/png');
+      return 'data:image/png;base64,iVBORw0KGgo=';
+    } });
+  } });
+  const report = payload();
+  assert.equal(await social.shareReport(report), 'opened');
+  assert.equal(shares[0].url, challengeUrl);
+  assert.ok(shares[0].text.endsWith(challengeUrl));
+  assert.deepEqual(new Uint8Array(await shares[0].files[0].arrayBuffer()), Uint8Array.of(137, 80, 78, 71, 13, 10, 26, 10));
+  filesSupported = false;
+  assert.equal(await social.shareReport(report), 'opened');
+  assert.equal(shares[1].url, challengeUrl);
+  assert.equal(shares[1].text, report.board.epitaph);
+  assert.equal('files' in shares[1], false);
+});
+
+test('Web 并发与主动取消都不复制；非取消失败才复制完整邀请', async t => {
+  const copied = [];
+  let rejectShare;
+  const navigator = { share: () => new Promise((_, reject) => { rejectShare = reject; }), clipboard: { async writeText(link) { copied.push(link); } } };
+  const { social } = web(t, { navigator });
+  const report = payload();
+  const cancelled = social.shareReport(report);
+  assert.equal(await social.shareReport(report), 'unavailable');
+  rejectShare(new DOMException('close', 'AbortError'));
+  assert.equal(await cancelled, 'cancelled');
+  assert.deepEqual(copied, []);
+  const failed = social.shareReport(report);
+  rejectShare(new Error('OS rejected the data'));
+  assert.equal(await failed, 'copied');
+  assert.deepEqual(copied, [challengeUrl]);
+  delete navigator.share;
+  assert.equal(await social.shareReport(report), 'copied');
+  navigator.clipboard.writeText = async () => { throw new Error('permission denied'); };
+  assert.equal(await social.shareReport(report), 'unavailable');
+  navigator.share = () => new Promise((_, reject) => { rejectShare = reject; });
+  const disposed = social.shareReport(report);
+  social.dispose();
+  rejectShare(new Error('late failure'));
+  assert.equal(await disposed, 'unavailable');
+  assert.deepEqual(copied, [challengeUrl, challengeUrl]);
+});
+
+const targets = [
+  { placement: 'revive', overlay: 'revivePrompt', reach(controller) {
+    controller.startNewRun(EXIT_SEED);
+    for (const input of EXIT_INPUTS) commit(controller, input);
+  }, check(before, after) {
+    assert.equal(after.run.revivedOnce, true);
+    assert.equal(after.run.pendingRevive, null);
+    assert.equal(after.run.turn, before.run.turn + 1);
+    assert.equal(after.run.stats.silver, 75);
+    assert.equal(after.run.megaphoneCharge, before.run.megaphoneCharge + 1);
+    return 1;
+  } },
+  { placement: 'draft_offer', option: 'reroll', overlay: 'relicDraft', reach: firstDraft, check(before, after) {
+    assert.equal(after.run.turn, 2);
+    assert.equal(after.run.draft.rewardUsed, true);
+    assert.equal(after.run.draft.rerolled, true);
+    assert.ok(after.run.draft.offers.every(id => !before.run.draft.offers.includes(id)));
+    assert.deepEqual(after.run.relics, []);
+    assert.deepEqual(after.run.prng, before.run.prng);
+    assert.deepEqual(after.run.riskPrng, before.run.riskPrng);
+    return 1;
+  } },
+  { placement: 'draft_offer', option: 'take_all', overlay: 'relicDraft', reach: firstDraft, check(before, after) {
+    assert.deepEqual(after.run.relics, before.run.draft.offers);
+    assert.equal(after.run.turn, 2);
+    assert.equal(after.run.draft, null);
+    assert.ok(after.activeCard);
+    return 3;
+  } },
+  { placement: 'megaphone_recharge', overlay: 'megaphone', reach(controller) {
+    controller.startNewRun(4);
+    commit(controller, 'clearance');
+    commit(controller, controller.snapshot.draft.state.offers[0]);
+    commit(controller, 'right');
+    assert.equal(controller.snapshot.run.megaphoneCharge, 0);
+    controller.openMegaphone(controller.snapshot.activeCard.key);
+  }, check(before, after) {
+    const expected = { ...before.run, megaphoneCharge: 1, emergencyRechargeUsed: true };
+    assert.deepEqual(after.run, expected);
+    assert.equal(after.overlay, 'megaphone');
+    return 1;
+  } },
+  { placement: 'double_reputation', overlay: 'ending', reach: ending, check(before, after) {
+    const amount = before.run.ended.reputationEarned;
+    assert.deepEqual(after.run, before.run);
+    assert.equal(after.codex.reputation, before.codex.reputation + amount);
+    return amount;
+  } },
+];
+
+function firstDraft(controller) {
+  controller.startNewRun(4);
+  commit(controller, 'left');
+}
+
+async function readyTarget(t, target) {
+  const { social, wx } = wechat(t);
+  const session = game(t, social);
+  await makeReady(social, wx.ads[0]);
+  target.reach(session.controller);
+  const before = session.controller.snapshot;
+  assert.equal(before.overlay, target.overlay);
+  const offer = before.rewardOffers.find(({ request }) => request.placement === target.placement && request.option === target.option);
+  assert.equal(offer?.status, 'ready');
+  return { social, wx, ...session, before, request: offer.request, ad: wx.ads[0] };
+}
+
+function reportEvents(wx, name) {
+  return wx.events.filter(({ event }) => event === `reigns_reward_${name}`).map(({ fields }) => fields);
+}
+
+for (const target of targets) {
+  const label = [target.placement, target.option].filter(Boolean).join('/');
+  for (const [signal, expected] of [['closed-early', 'cancelled'], ['empty', 'cancelled'], ['show-failed', 'unavailable'], ['no-inventory', 'no_inventory']]) {
+    test(`${label}：${signal} 不发放、不写入，正常路径仍可用`, async t => {
+      const { wx, controller, storage, store, before, request, ad } = await readyTarget(t, target);
+      const writes = storage.writes.length;
+      const saved = store.readRun().run;
+      if (signal === 'show-failed') ad.showError = new Error('render failed');
+      if (signal === 'no-inventory') ad.error();
+      const playing = controller.watchReward(request);
+      if (signal === 'closed-early') ad.close({ isEnded: false });
+      if (signal === 'empty') ad.close();
+      await playing;
+      assert.equal(controller.snapshot.busy, false);
+      assert.equal(controller.snapshot.overlay, target.overlay);
+      assert.equal(controller.snapshot.run, before.run);
+      assert.deepEqual(controller.snapshot.codex, before.codex);
+      assert.deepEqual(store.readRun().run, saved);
+      assert.equal(storage.writes.length, writes);
+      assert.equal(ad.showCount, Number(signal !== 'no-inventory'));
+      assert.deepEqual(reportEvents(wx, 'granted'), []);
+      assert.deepEqual(reportEvents(wx, 'result').map(fields => fields.status), signal === 'no-inventory' ? [] : [expected]);
+      const offer = controller.snapshot.rewardOffers.find(entry => entry.request.placement === request.placement && entry.request.option === request.option);
+      assert.equal(offer.status, 'no_inventory');
+      assert.match(offer.reason, /不影响正常游玩/);
+    });
+  }
+
+  test(`${label}：拒绝过时键，回前台不重开，并发/重复回调仅发放一次`, async t => {
+    const { wx, social, controller, storage, store, before, request, ad } = await readyTarget(t, target);
+    const writes = storage.writes.length;
+    const grant = { placement: target.placement, ...(target.option && { option: target.option }) };
+    await controller.watchReward({ ...request, key: 'previous-instance' });
+    if (target.placement === 'draft_offer') await controller.watchReward({ ...request, option: 'invalid' });
+    assert.equal(ad.showCount, 0);
+    assert.deepEqual(reportEvents(wx, 'start'), []);
+    controller.reportSurfaceShown({ kind: 'reward_offer', request });
+    controller.reportSurfaceShown({ kind: 'reward_offer', request });
+    assert.deepEqual(reportEvents(wx, 'offer'), [{ ...grant, status: 'ready' }]);
+    const late = ad.close;
+    const lateError = ad.error;
+    const playing = controller.watchReward(request);
+    assert.equal(controller.snapshot.busy, true);
+    await controller.watchReward(request);
+    wx.show({ scene: 1001, query: queryFor(invite) });
+    wx.show({ scene: 1001, query: queryFor(invite) });
+    controller.startChallengeRun(invite);
+    controller.closeOverlay();
+    assert.deepEqual(controller.snapshot.pendingChallenge, invite);
+    assert.equal(controller.snapshot.overlay, target.overlay);
+    assert.equal(controller.snapshot.run, before.run);
+    assert.equal(storage.writes.length, writes);
+    late({ isEnded: true });
+    await playing;
+    assert.equal(controller.snapshot.busy, false);
+    const amount = target.check(before, controller.snapshot);
+    const after = controller.snapshot;
+    const saved = store.readRun().run;
+    const afterWrites = storage.writes.length;
+    assert.equal(ad.destroyed, true);
+    assert.equal(wx.ads.length, 2);
+    await makeReady(social, wx.ads[1]);
+    late({ isEnded: true });
+    lateError(new Error('old slot'));
+    await controller.watchReward(request);
+    assert.equal(wx.ads[1].showCount, 0);
+    assert.deepEqual(store.readRun().run, saved);
+    assert.equal(controller.snapshot.run, after.run);
+    assert.equal(controller.snapshot.codex.reputation, after.codex.reputation);
+    assert.equal(storage.writes.length, afterWrites);
+    assert.deepEqual(reportEvents(wx, 'start'), [{ ...grant, status: 'ready' }]);
+    assert.deepEqual(reportEvents(wx, 'result'), [{ ...grant, amount, status: 'completed' }]);
+    assert.deepEqual(reportEvents(wx, 'granted'), [{ ...grant, amount, status: 'granted' }]);
+    if (target.placement === 'double_reputation') assert.ok(storage.writes.slice(writes).every(({ key }) => key !== SLOT_A && key !== SLOT_B));
+    else assert.equal(afterWrites, writes + 1);
   });
-  assert.equal(social.canShare, true);
-  const first = social.shareReport(payload);
-  assert.equal(await social.shareReport(payload), 'unavailable');
-  cancel(new DOMException('取消', 'AbortError'));
-  assert.equal(await first, 'cancelled');
-  assert.equal(opens, 1);
-  assert.equal(copies, 0);
-});
 
-test('Web 没有原生分享时复制可完整还原身份的挑战链接', async t => {
-  let copied;
-  const { social } = web(t, {
-    href: `${base}?unrelated=1#report`,
-    navigator: { clipboard: { async writeText(link) { copied = new URL(link); } } },
+  for (const failure of ['write-failed', 'read-after-write-failed']) test(`${label}：${failure} 后重读同一笔，不要求再看`, async t => {
+    const { wx, controller, storage, store, before, request, ad } = await readyTarget(t, target);
+    const targetKey = key => target.placement === 'double_reputation' ? key === CODEX : key === SLOT_A || key === SLOT_B;
+    storage.writeFault = key => {
+      if (!targetKey(key)) return false;
+      if (failure === 'write-failed') return true;
+      storage.readFault = value => value === key;
+      return false;
+    };
+    const playing = controller.watchReward(request);
+    ad.close({ isEnded: true });
+    await playing;
+    assert.equal(controller.snapshot.overlay, 'saveFailure');
+    assert.equal(controller.snapshot.run, before.run);
+    assert.deepEqual(controller.snapshot.codex, before.codex);
+    assert.deepEqual(reportEvents(wx, 'result').map(({ status }) => status), ['save_failed']);
+    assert.deepEqual(reportEvents(wx, 'granted'), []);
+    assert.match(controller.snapshot.notice, /不用重看/);
+    await controller.watchReward(request);
+    assert.equal(wx.ads[1].showCount, 0);
+    const writes = storage.writes.length;
+    storage.readFault = storage.writeFault = null;
+    controller.retryStorage();
+    assert.notEqual(controller.snapshot.overlay, 'saveFailure');
+    target.check(before, controller.snapshot);
+    assert.equal(reportEvents(wx, 'granted').length, 1);
+    if (failure === 'read-after-write-failed') assert.equal(storage.writes.length, writes);
+    const after = storage.writes.length;
+    const cold = store.readCodex(before.run.runId);
+    controller.retryStorage();
+    assert.equal(storage.writes.length, after);
+    assert.deepEqual(store.readCodex(before.run.runId), cold);
+    assert.equal(reportEvents(wx, 'granted').length, 1);
   });
-  const identityId = '书生%/&#';
-  assert.equal(social.canShare, true);
-  assert.equal(await social.shareReport({ ...payload, identityId }), 'copied');
-  assert.equal(copied.pathname, '/game/');
-  assert.equal(copied.hash, '');
-  assert.equal(copied.searchParams.has('unrelated'), false);
-  assert.deepEqual(parseReignsChallengeQuery(Object.fromEntries(copied.searchParams)), { seed: 42, identityId });
-});
 
-test('Web 在 canShare 接受时附带 PNG，拒绝文件时仍分享链接', async t => {
-  const { canvas } = reportCanvas();
-  const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j7NwAAAAASUVORK5CYII=';
-  let mime;
-  canvas.toDataURL = type => { mime = type; return `data:image/png;base64,${png}`; };
-  let outgoing;
-  let acceptsFile = true;
-  const { social } = web(t, {
-    createCanvas: () => canvas,
-    navigator: {
-      canShare(data) { return acceptsFile && data.files?.length === 1; },
-      async share(data) { outgoing = data; },
-    },
+  test(`${label}：销毁控制器后到达的结束回调不能写盘`, async t => {
+    const { wx, controller, storage, request, ad } = await readyTarget(t, target);
+    const bytes = [...storage.bytes];
+    const writes = storage.writes.length;
+    const playing = controller.watchReward(request);
+    controller.dispose();
+    ad.close({ isEnded: true });
+    await playing;
+    assert.deepEqual([...storage.bytes], bytes);
+    assert.equal(storage.writes.length, writes);
+    assert.deepEqual(reportEvents(wx, 'granted'), []);
   });
-  assert.equal(await social.shareReport(payload), 'opened');
-  assert.equal(mime, 'image/png');
-  assert.deepEqual([canvas.width, canvas.height], [750, 600]);
-  assert.equal(outgoing.url, challengeUrl);
-  assert.ok(outgoing.text.includes(challengeUrl));
-  assert.equal(outgoing.files[0].type, 'image/png');
-  assert.deepEqual(Buffer.from(await outgoing.files[0].arrayBuffer()), Buffer.from(png, 'base64'));
+}
 
-  acceptsFile = false;
-  assert.equal(await social.shareReport(payload), 'opened');
-  assert.equal(outgoing.url, challengeUrl);
-  assert.equal(outgoing.files, undefined);
-});
-
-test('Web 非取消分享错误回退剪贴板，剪贴板也不可用时不伪报成功', async t => {
-  let copies = 0;
-  const { social } = web(t, {
-    navigator: {
-      async share() { throw new DOMException('分享不可用', 'NotAllowedError'); },
-      clipboard: {
-        async writeText(link) {
-          assert.equal(link, challengeUrl);
-          if (++copies > 1) throw new Error('剪贴板不可用');
-        },
-      },
-    },
-  });
-  assert.equal(await social.shareReport(payload), 'copied');
-  assert.equal(await social.shareReport(payload), 'unavailable');
-  const unsupported = web(t).social;
-  assert.equal(unsupported.canShare, false);
-  assert.equal(await unsupported.shareReport(payload), 'unavailable');
-});
-
-test('微信菜单与主动转发复用真实战报，并在清空后不再返回旧邀请', async t => {
-  const { canvas, drawn } = reportCanvas();
-  const exports = [];
-  canvas.toTempFilePathSync = options => {
-    exports.push(options);
-    return 'wxfile://report.png';
-  };
-  let menu;
-  let visible;
-  let outgoing;
-  const social = wechat(t, {
-    onShareAppMessage(cb) { menu = cb; },
-    showShareMenu({ menus }) { visible = menus; },
-    hideShareMenu({ menus }) { visible = menus.includes('shareAppMessage') ? [] : visible; },
-    shareAppMessage(data) { outgoing = data; },
-  }, { createCanvas: () => canvas });
-  social.setCurrentShare(payload);
-  assert.deepEqual(visible, ['shareAppMessage']);
-  assert.equal(await social.shareReport(payload), 'opened');
-  assert.deepEqual(menu(), outgoing);
-  assert.equal(outgoing.imageUrl, 'wxfile://report.png');
-  assert.ok(outgoing.title.includes(payload.summary.deathName));
-  assert.ok(outgoing.title.includes(String(payload.summary.turnsSurvived)));
-  assert.deepEqual(parseReignsChallengeQuery(Object.fromEntries(new URLSearchParams(outgoing.query))), invite);
-  assert.deepEqual([canvas.width, canvas.height], [750, 600]);
-  assert.ok(drawn.includes(payload.summary.epitaph));
-  assert.ok(drawn.some(text => text.includes(payload.relicNames[0])));
-  assert.deepEqual(exports, [{ fileType: 'png' }]);
-
-  social.setCurrentShare(null);
-  assert.deepEqual(visible, []);
-  assert.deepEqual(menu(), {});
-});
-
-test('微信更换战报失败时不保留上次分享', async t => {
-  let menu;
-  let hidden;
-  const { canvas } = reportCanvas();
-  const social = wechat(t, {
-    onShareAppMessage(cb) { menu = cb; },
-    showShareMenu() {},
-    hideShareMenu({ menus }) { hidden = menus; },
-    shareAppMessage() { throw new Error('分享失败'); },
-  }, { createCanvas: () => canvas });
-  canvas.toTempFilePathSync = () => 'wxfile://report.png';
-  social.setCurrentShare(payload);
-  assert.equal(menu().imageUrl, 'wxfile://report.png');
-  assert.equal(await social.shareReport(payload), 'unavailable');
-  canvas.toTempFilePathSync = () => { throw new Error('导图失败'); };
-  social.setCurrentShare({ ...payload, summary: { ...payload.summary, turnsSurvived: 4 } });
-  assert.deepEqual(menu(), {});
-  assert.deepEqual(hidden, ['shareAppMessage', 'shareTimeline']);
-});
-
-test('旧基础库支持激励视频时仍加载，扩展 options 被拒绝后用基础 options', async t => {
-  const wx = videos({ legacyOptions: true });
-  wx.getAppBaseInfo = () => ({ SDKVersion: '3.6.0' });
-  const social = wechat(t, wx, { adUnitId });
-  const availability = [];
-  social.onRewardAvailability(ready => availability.push(ready));
-  assert.equal(await social.watchReward('revive'), 'unavailable');
-  assert.deepEqual(wx.calls, [{ adUnitId, multiton: true, disableFallbackSharePage: true }, { adUnitId }]);
-  await finishLoad(wx.ads[0]);
-  assert.equal(social.rewardReady, true);
-  const watching = social.watchReward('revive');
-  assert.equal(social.rewardReady, false);
-  assert.equal(wx.ads[0].showCalls, 1);
-  assert.equal(await social.watchReward('double_reputation'), 'unavailable');
-  wx.ads[0].close({ isEnded: true });
-  assert.equal(await watching, 'completed');
-  assert.equal(wx.ads[0].destroyed, true);
-  await finishLoad(wx.ads[1]);
-  assert.deepEqual(availability, [false, true, false, true]);
-});
-
-test('未提供 SDKVersion 仍按宏广告位加载，关闭后旧槽的奖励和错误回调失效', async t => {
-  replaceGlobal(t, '__WECHAT_REWARDED_AD_UNIT_ID__', adUnitId);
-  const wx = videos();
-  const social = wechat(t, wx);
-  const availability = [];
-  const other = [];
-  social.onRewardAvailability(ready => availability.push(ready));
-  const unsubscribe = social.onRewardAvailability(ready => other.push(ready));
-  const [first] = wx.ads;
-  assert.equal(wx.calls[0].adUnitId, adUnitId);
-  await finishLoad(first);
-  const watching = social.watchReward('draft_reroll');
-  const { close: oldClose, error: oldError } = first;
-  oldClose({ isEnded: false });
-  assert.equal(await watching, 'cancelled');
-  assert.equal(first.close, undefined);
-  assert.equal(first.error, undefined);
-  assert.equal(first.destroyed, true);
-  unsubscribe();
-
-  const second = wx.ads[1];
-  await finishLoad(second);
-  const next = social.watchReward('double_reputation');
-  oldClose({ isEnded: true });
-  oldError();
-  second.close();
-  assert.equal(await next, 'cancelled');
-  assert.deepEqual(availability, [false, true, false, true, false]);
-  assert.deepEqual(other, [false, true, false]);
-});
-
-test('显式无效广告位不会使用有效宏兜底或调用微信广告 API', async t => {
-  replaceGlobal(t, '__WECHAT_REWARDED_AD_UNIT_ID__', adUnitId);
-  const wx = videos();
-  const social = wechat(t, wx, { adUnitId: 'adunit-invalid' });
-  assert.equal(social.rewardReady, false);
-  assert.equal(await social.watchReward('revive'), 'unavailable');
-  assert.deepEqual(wx.calls, []);
-});
-
-test('广告预加载失败保持不可用并销毁槽位，不连续发起加载', async t => {
-  const wx = videos();
-  const social = wechat(t, wx, { adUnitId });
-  const [ad] = wx.ads;
-  ad.rejectLoad(new Error('无库存'));
+test('旧基础库回退基础广告配置；预载失败和无效位不反复请求 SDK', async t => {
+  const wx = wechatHost({ rejectExtendedOptions: true });
+  wx.getSystemInfoSync = () => ({ SDKVersion: '2.0.4' });
+  const { social } = wechat(t, { wx });
+  assert.deepEqual(wx.calls, [{ adUnitId: AD_UNIT_ID, multiton: true, disableFallbackSharePage: true }, { adUnitId: AD_UNIT_ID }]);
+  const first = wx.ads[0];
+  first.loadFailed(new Error('no inventory'));
   await Promise.resolve();
-  assert.equal(social.rewardReady, false);
-  assert.equal(await social.watchReward('revive'), 'unavailable');
-  assert.equal(ad.destroyed, true);
-  assert.equal(wx.calls.length, 1);
-});
-
-test('广告展示失败和播放中 onError 均不发奖励，释放旧槽并预加载', async t => {
-  const wx = videos();
-  const social = wechat(t, wx, { adUnitId });
-  const [first] = wx.ads;
-  first.show = async () => { throw new Error('展示失败'); };
-  await finishLoad(first);
-  assert.equal(await social.watchReward('revive'), 'unavailable');
   assert.equal(first.destroyed, true);
-  const second = wx.ads[1];
-  await finishLoad(second);
-  const watching = social.watchReward('revive');
-  second.error();
-  assert.equal(await watching, 'unavailable');
-  assert.equal(second.destroyed, true);
-  await finishLoad(wx.ads[2]);
-  assert.equal(social.rewardReady, true);
-});
-
-test('微信漏斗上报只保留白名单中的安全值，并吞掉宿主异常', t => {
-  const reported = [];
-  const social = wechat(t, {
-    reportEvent(event, fields) { reported.push({ event, fields }); throw new Error('API 暂不可用'); },
-  });
-  const approved = {
-    mode: 'challenge', seed: 42, identity: 'I'.repeat(64), elapsed_s: 6.5, within_30s: 1,
-    victory: 0, turns: 18, death_id: 'D_FAMINE', combos: 0, megaphone_uses: 2,
-    placement: 'double_reputation', status: 'completed', amount: 12,
-  };
-  social.reportEvent('reigns_end', { ...approved, session_id: 'private', constructor: 'private' });
-  social.reportEvent('reigns_end', { mode: '<script>', seed: NaN, amount: Infinity, identity: 'x'.repeat(65), status: true });
-  for (const event of ['Reigns_end', 'reigns-end', 'reigns_end\n', 'a'.repeat(65)]) social.reportEvent(event, approved);
-  assert.deepEqual(reported, [{ event: 'reigns_end', fields: approved }, { event: 'reigns_end', fields: {} }]);
-});
-
-test('微信 dispose 注销启动和菜单监听，并拒绝正在播放及后续奖励请求', async t => {
-  let show;
-  let removedShow;
-  let menu;
-  let removedMenu;
-  let directShares = 0;
-  let reported = 0;
-  const wx = videos();
-  const { canvas } = reportCanvas();
-  canvas.toTempFilePathSync = () => 'wxfile://report.png';
-  const social = wechat(t, {
-    ...wx,
-    getLaunchOptionsSync: () => ({ query }),
-    onShow(cb) { show = cb; },
-    offShow(cb) { removedShow = cb; },
-    onShareAppMessage(cb) { menu = cb; },
-    offShareAppMessage(cb) { removedMenu = cb; },
-    showShareMenu() {},
-    shareAppMessage() { directShares++; },
-    reportEvent() { reported++; },
-  }, { adUnitId, createCanvas: () => canvas });
-  const arrivals = [];
-  const availability = [];
-  social.onChallenge(value => arrivals.push(value));
-  social.onRewardAvailability(ready => availability.push(ready));
-  social.setCurrentShare(payload);
-  const [ad] = wx.ads;
-  await finishLoad(ad);
-  const watching = social.watchReward('revive');
-  const { close, error } = ad;
-  social.dispose();
-  close({ isEnded: true });
-  error();
-  show({ scene: 1007, query: { ...query, seed: '99' } });
-  social.setCurrentShare(payload);
-  social.reportEvent('reigns_end');
-
-  assert.equal(removedShow, show);
-  assert.equal(removedMenu, menu);
-  assert.deepEqual(menu(), {});
-  assert.equal(social.getPendingChallenge(), null);
-  assert.deepEqual(arrivals, []);
-  assert.equal(social.canShare, false);
-  assert.equal(await social.shareReport(payload), 'unavailable');
-  assert.equal(directShares, 0);
-  assert.equal(reported, 0);
-  assert.equal(await watching, 'unavailable');
-  assert.equal(await social.watchReward('draft_reroll'), 'unavailable');
   assert.equal(social.rewardReady, false);
-  assert.deepEqual(availability, [false, true, false]);
-  assert.equal(ad.destroyed, true);
-  assert.equal(wx.calls.length, 1);
+  assert.equal(await social.watchReward('revive'), 'unavailable');
+  assert.equal(wx.ads.length, 1);
+  installGlobals(t, { __WECHAT_REWARDED_AD_UNIT_ID__: AD_UNIT_ID });
+  const disabled = createReignsSocialPlatform({ kind: 'wechat' }, 0, { adUnitId: 'invalid' });
+  assert.equal(await disabled.watchReward('revive'), 'unavailable');
+  assert.equal(wx.ads.length, 1);
+  disabled.dispose();
 });
 
-test('Web dispose 移除 popstate，进行中的分享失败后不会再复制', async t => {
-  let failShare;
-  let copies = 0;
-  const { host, social } = web(t, {
-    navigator: {
-      share() { return new Promise((_, reject) => { failShare = reject; }); },
-      clipboard: { async writeText() { copies++; } },
-    },
-  });
-  const remove = t.mock.method(host, 'removeEventListener');
-  const pending = social.shareReport(payload);
+test('适配器销毁时卸载菜单与 onShow，播放中的奖励和旧槽均不再有效', async t => {
+  const { wx, social } = wechat(t);
+  const ad = wx.ads[0];
+  await makeReady(social, ad);
+  const closed = ad.close;
+  const playing = social.watchReward('revive');
   social.dispose();
-  failShare(new Error('分享失败'));
-  host.location.href = challengeUrl;
-  host.dispatchEvent(new Event('popstate'));
-  assert.equal(remove.mock.calls[0].arguments[0], 'popstate');
-  assert.equal(social.getPendingChallenge(), null);
-  assert.equal(await pending, 'unavailable');
-  assert.equal(await social.shareReport(payload), 'unavailable');
-  assert.equal(copies, 0);
+  assert.equal(await playing, 'unavailable');
+  assert.equal(ad.destroyed, true);
+  assert.equal(wx.show, undefined);
+  assert.equal(wx.menu, undefined);
+  closed({ isEnded: true });
+  assert.equal(wx.ads.length, 1);
+  assert.equal(await social.watchReward('revive'), 'unavailable');
+});
+
+test('实际首屏与首牌可见事件去重；首选埋点只记已提交且 15/30 秒边界正确', t => {
+  const { wx, social } = wechat(t, { adUnitId: '', launchedAt: 1000 });
+  const { controller, storage } = game(t, social);
+  t.mock.method(Date, 'now', () => 16_000);
+  controller.reportSurfaceShown({ kind: 'home' });
+  controller.reportSurfaceShown({ kind: 'home' });
+  controller.startNewRun(4);
+  const key = controller.snapshot.activeCard.key;
+  controller.reportSurfaceShown({ kind: 'first_card', key: 'old' });
+  controller.reportSurfaceShown({ kind: 'first_card', key });
+  controller.reportSurfaceShown({ kind: 'first_card', key });
+  storage.writeFault = () => true;
+  controller.swipeCard(key, 'left');
+  assert.deepEqual(wx.events.filter(({ event }) => event === 'reigns_first_choice'), []);
+  controller.retryStorage();
+  storage.writeFault = null;
+  commit(controller, 'left');
+  controller.swipeCard(key, 'left');
+  assert.deepEqual(wx.events.map(({ event, fields }) => [event, fields]), [
+    ['reigns_home_ready', { elapsed_s: 15 }], ['reigns_run_start', { mode: 'normal', seed: 4, identity: controller.snapshot.run.identityId }],
+    ['reigns_first_card_ready', { elapsed_s: 15, identity: controller.snapshot.run.identityId }],
+    ['reigns_first_choice', { elapsed_s: 15, within_15s: 1, within_30s: 1 }],
+  ]);
+});
+
+test('漏斗上报只保留安全白名单字段，宿主异常不阻断', t => {
+  const { wx, social } = wechat(t, { adUnitId: '' });
+  social.reportEvent('bad event', { seed: 42 });
+  social.reportEvent('reigns_reward_result', { placement: 'draft_offer', option: 'take_all', status: 'completed', amount: 3,
+    within_15s: 1, within_30s: 1, elapsed_s: Infinity, identity: '不合法', seed: NaN, death_id: null,
+    mode: 'a'.repeat(65), victory: true, prompt: 'private data', openid: 'PII' });
+  assert.deepEqual(wx.events, [{ event: 'reigns_reward_result', fields: { placement: 'draft_offer', option: 'take_all', status: 'completed', amount: 3, within_15s: 1, within_30s: 1 } }]);
+  wx.reportEvent = () => { throw new Error('host error'); };
+  social.reportEvent('reigns_reward_granted', { placement: 'draft_offer' });
 });

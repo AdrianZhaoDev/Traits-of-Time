@@ -1,117 +1,289 @@
 [
   {
-    "id": "T_COMBO_IRON_ABACUS", "name": "大明第一铁算盘", "category": "combo",
-    "description": "算得清数字，也肯打开粮袋逐个核对。",
-    "hint": "同局拿到计算器和旧蒙书与小杆秤。", "comboId": "COMBO_IRON_ABACUS"
+    "id": "T_COMBO_IRON_ABACUS",
+    "name": "两本账一张嘴",
+    "category": "combo",
+    "description": "查账牌的正向银粮×1.20。算重复的好算，退重复的可不归算盘管。",
+    "hint": "同局拿到计算器和蒙书与杆秤。",
+    "comboId": "COMBO_IRON_ABACUS"
   },
   {
-    "id": "T_COMBO_FIELD_DOCTOR", "name": "乱世济民神医", "category": "combo",
-    "description": "诊台还摆得住，照看病人的也有热饭吃。",
-    "hint": "同局拿到抗生素与防疫手册和防风打火机。", "comboId": "COMBO_FIELD_DOCTOR"
+    "id": "T_COMBO_FIELD_DOCTOR",
+    "name": "热饭跑腿队",
+    "category": "combo",
+    "description": "打火机补一格燃料，疫病牌体魄扣点×0.80。候诊归郎中，叫饭归你。",
+    "hint": "同局拿到抗生素与防疫手册和防风打火机。",
+    "comboId": "COMBO_FIELD_DOCTOR"
   },
   {
-    "id": "T_COMBO_MASTER_CRAFTER", "name": "神机营巧匠头", "category": "combo",
-    "description": "先照清裂缝，再动手修，不拿承重件凑合。",
-    "hint": "同局拿到强力胶和手摇手电。", "comboId": "COMBO_MASTER_CRAFTER"
+    "id": "T_COMBO_MASTER_CRAFTER",
+    "name": "胶缝验收组",
+    "category": "combo",
+    "description": "工艺牌体魄扣点×0.80。看得清胶缝，验收员就什么都敢往验收单上加。",
+    "hint": "同局拿到502强力胶和手摇手电。",
+    "comboId": "COMBO_MASTER_CRAFTER"
   },
   {
-    "id": "T_COMBO_FAMINE_SAINT", "name": "天下第一义民", "category": "combo",
-    "description": "一只缺角的碗，也能给粥棚做准绳。",
-    "hint": "同局拿到玉米良种和粗陶乞食破碗。", "comboId": "COMBO_FAMINE_SAINT"
+    "id": "T_COMBO_FAMINE_SAINT",
+    "name": "破碗爆米花",
+    "category": "combo",
+    "description": "饥荒牌银粮扣点×0.80。玉米能分锅，缺角碗只此一只。",
+    "hint": "同局拿到玉米良种和粗陶破碗。",
+    "comboId": "COMBO_FAMINE_SAINT"
   },
   {
-    "id": "T_COMBO_STREET_STAR", "name": "明末第一名嘴", "category": "combo",
-    "description": "大家肯停下来听，不只是因为你喊得响。",
-    "hint": "同局拿到粗陶乞食破碗或计算器，并用大喇叭选项一次。", "comboId": "COMBO_STREET_STAR"
+    "id": "T_COMBO_STREET_STAR",
+    "name": "全街听你说",
+    "category": "combo",
+    "description": "攒满5格进度就回1格电。米铺没关，掌柜请你顺便答疑。",
+    "hint": "同局拿到破碗或计算器，并至少喊一回。",
+    "comboId": "COMBO_STREET_STAR"
   },
   {
-    "id": "T_WIN_SHANBEI", "name": "陕北有归处", "category": "victory",
-    "description": "出发时只想找口饭，后来总算能歇下脚。",
-    "hint": "以陕北流民身份通关。", "requireVictory": true,
-    "condition": { "op": "is", "field": "identity", "value": "ID_SHANBEI_REFUGEE" }
+    "id": "T_WIN_SHANBEI",
+    "name": "行李可以托运",
+    "category": "victory",
+    "description": "来时背着一件喇叭，走时总算有人肯替你搬箱。",
+    "hint": "以陕北流民身份通关。",
+    "requireVictory": true,
+    "condition": {
+      "op": "is",
+      "field": "identity",
+      "value": "ID_SHANBEI_REFUGEE"
+    }
   },
   {
-    "id": "T_WIN_CAPITAL", "name": "京师老值夜", "category": "victory",
-    "description": "值过最难的几班岗，这回该回去歇歇了。",
-    "hint": "以京师军户身份通关。", "requireVictory": true,
-    "condition": { "op": "is", "field": "identity", "value": "ID_CAPITAL_SOLDIER" }
+    "id": "T_WIN_CAPITAL",
+    "name": "今天不代夜班",
+    "category": "victory",
+    "description": "领班说这是最后一班。你让他把最后二字念了三遍。",
+    "hint": "以京师军户身份通关。",
+    "requireVictory": true,
+    "condition": {
+      "op": "is",
+      "field": "identity",
+      "value": "ID_CAPITAL_SOLDIER"
+    }
   },
   {
-    "id": "T_WIN_JIANGNAN", "name": "江南有船靠岸", "category": "victory",
-    "description": "接过修船账的人，最后也见到了船靠岸。",
-    "hint": "以江南子弟身份通关。", "requireVictory": true,
-    "condition": { "op": "is", "field": "identity", "value": "ID_JIANGNAN_GENTRY" }
+    "id": "T_WIN_JIANGNAN",
+    "name": "两本账换一条船",
+    "category": "victory",
+    "description": "接班时只拿到账本，到岸才第一次坐上自家的船。",
+    "hint": "以江南子弟身份通关。",
+    "requireVictory": true,
+    "condition": {
+      "op": "is",
+      "field": "identity",
+      "value": "ID_JIANGNAN_GENTRY"
+    }
   },
   {
-    "id": "T_WIN_1645", "name": "走到了这一年", "category": "victory",
-    "description": "最后一趟船到了，岸上的茶还热着。",
-    "hint": "撑过1645年的最后一张牌。", "requireVictory": true
+    "id": "T_WIN_1645",
+    "name": "喇叭请下船",
+    "category": "victory",
+    "description": "船客都靠岸了，船夫问谁给喇叭也买了张票。",
+    "hint": "撑过1645年的最后一幕。",
+    "requireVictory": true
   },
   {
-    "id": "T_SURVIVE_TWENTY", "name": "再走一幕", "category": "milestone",
-    "description": "过完前二十幕，后头还有路要走。",
-    "hint": "一局里打到第21张牌。", "minTurns": 21
+    "id": "T_SURVIVE_TWENTY",
+    "name": "再走一幕",
+    "category": "milestone",
+    "description": "第二十一幕还没开口，书吏已经替你翻了页。",
+    "hint": "一局里撑到第21幕。",
+    "minTurns": 21
   },
   {
-    "id": "T_HEARD_FOUR_TIMES", "name": "后排都听见了", "category": "milestone",
-    "description": "喊几回不是本事，挑对时候才是。",
-    "hint": "一局里使用大喇叭选项至少4次。", "minMegaphoneUses": 4
+    "id": "T_HEARD_FOUR_TIMES",
+    "name": "后排都听见了",
+    "category": "milestone",
+    "description": "后排记住了四句，刚好没有一句是原告示。",
+    "hint": "一局里至少喊四回。",
+    "minMegaphoneUses": 4
   },
   {
-    "id": "T_STEADY_AUTHORITY", "name": "官威刚刚好", "category": "milestone",
-    "description": "有事能说上话，没事也不必处处做主。",
-    "hint": "通关时官威在40至60之间，含两端。", "requireVictory": true,
-    "condition": { "op": "all", "conditions": [
-      { "op": "compare", "field": "authority", "comparator": "gte", "value": 40 },
-      { "op": "compare", "field": "authority", "comparator": "lte", "value": 60 }
-    ] }
+    "id": "T_STEADY_AUTHORITY",
+    "name": "官威刚刚好",
+    "category": "milestone",
+    "description": "借得着公章，下班时还还得出去。",
+    "hint": "通关时官威在40至60之间，含两端。",
+    "requireVictory": true,
+    "condition": {
+      "op": "all",
+      "conditions": [
+        {
+          "op": "compare",
+          "field": "authority",
+          "comparator": "gte",
+          "value": 40
+        },
+        {
+          "op": "compare",
+          "field": "authority",
+          "comparator": "lte",
+          "value": 60
+        }
+      ]
+    }
   },
   {
-    "id": "T_WIN_CORN", "name": "留种到明年", "category": "relic",
-    "description": "眼前的饭要吃，来年的种也要留。",
-    "hint": "带着玉米良种通关。", "requireVictory": true,
-    "condition": { "op": "has", "collection": "relics", "id": "CARD_MODERN_CORN" }
+    "id": "T_WIN_CORN",
+    "name": "尾款不收玉米",
+    "category": "relic",
+    "description": "你把良种带到对岸，催尾款的人还在换算一斗得剥几穗。",
+    "hint": "带着玉米良种通关。",
+    "requireVictory": true,
+    "condition": {
+      "op": "has",
+      "collection": "relics",
+      "id": "CARD_MODERN_CORN"
+    }
   },
   {
-    "id": "T_WIN_GLUE", "name": "补小件的行家", "category": "relic",
-    "description": "知道什么可以修，也知道什么时候该换。",
-    "hint": "带着强力胶与折叠军刀通关。", "requireVictory": true,
-    "condition": { "op": "has", "collection": "relics", "id": "CARD_MODERN_GLUE" }
+    "id": "T_WIN_GLUE",
+    "name": "印章可以交回",
+    "category": "relic",
+    "description": "验收单全签完了，这回袖口没带着公章走。",
+    "hint": "带着502强力胶通关。",
+    "requireVictory": true,
+    "condition": {
+      "op": "has",
+      "collection": "relics",
+      "id": "CARD_MODERN_GLUE"
+    }
   },
   {
-    "id": "T_WIN_FLASHLIGHT", "name": "暗处有灯", "category": "relic",
-    "description": "夜路看不清，就先把脚下照清再走。",
-    "hint": "带着手摇手电通关。", "requireVictory": true,
-    "condition": { "op": "has", "collection": "relics", "id": "CARD_MODERN_FLASHLIGHT" }
+    "id": "T_WIN_FLASHLIGHT",
+    "name": "名捕不追鸡",
+    "category": "relic",
+    "description": "对岸也有三趾脚印，你把灯还给巡丁，没去应聘。",
+    "hint": "带着手摇手电通关。",
+    "requireVictory": true,
+    "condition": {
+      "op": "has",
+      "collection": "relics",
+      "id": "CARD_MODERN_FLASHLIGHT"
+    }
   },
   {
-    "id": "T_WIN_BOWL", "name": "破碗不换", "category": "relic",
-    "description": "碗沿缺了一角，照样端得到家。",
-    "hint": "带着粗陶乞食破碗通关。", "requireVictory": true,
-    "condition": { "op": "has", "collection": "relics", "id": "CARD_NATIVE_BOWL" }
+    "id": "T_WIN_BOWL",
+    "name": "续杯不过河",
+    "category": "relic",
+    "description": "你带走了缺角碗，没带走终身会员那张纸。",
+    "hint": "带着粗陶破碗通关。",
+    "requireVictory": true,
+    "condition": {
+      "op": "has",
+      "collection": "relics",
+      "id": "CARD_NATIVE_BOWL"
+    }
   },
   {
-    "id": "T_WIN_CALCULATOR", "name": "算过还要复核", "category": "relic",
-    "description": "从头到尾把账算清，比算得快更难。",
-    "hint": "带着计算器通关。", "requireVictory": true,
-    "condition": { "op": "has", "collection": "relics", "id": "CARD_MODERN_CALCULATOR" }
+    "id": "T_WIN_CALCULATOR",
+    "name": "不算返程座位",
+    "category": "relic",
+    "description": "一船人都到岸，屏幕上这回没有多出半个人。",
+    "hint": "带着太阳能计算器通关。",
+    "requireVictory": true,
+    "condition": {
+      "op": "has",
+      "collection": "relics",
+      "id": "CARD_MODERN_CALCULATOR"
+    }
   },
   {
-    "id": "T_WIN_ANTIBIOTIC", "name": "药舍还有灯", "category": "relic",
-    "description": "药能带在身上，拿不准的还是要问郎中。",
-    "hint": "带着抗生素与防疫手册通关。", "requireVictory": true,
-    "condition": { "op": "has", "collection": "relics", "id": "CARD_MODERN_ANTIBIOTIC" }
+    "id": "T_WIN_ANTIBIOTIC",
+    "name": "挂号台交班",
+    "category": "relic",
+    "description": "候诊册交给郎中，送饭那张终于可以收起来了。",
+    "hint": "带着抗生素与防疫手册通关。",
+    "requireVictory": true,
+    "condition": {
+      "op": "has",
+      "collection": "relics",
+      "id": "CARD_MODERN_ANTIBIOTIC"
+    }
   },
   {
-    "id": "T_WIN_LIGHTER", "name": "风雨中没断火", "category": "relic",
-    "description": "再急也不用湿柴硬烧，留份干柴到下次。",
-    "hint": "带着防风打火机与醒脑油通关。", "requireVictory": true,
-    "condition": { "op": "has", "collection": "relics", "id": "CARD_MODERN_LIGHTER" }
+    "id": "T_WIN_LIGHTER",
+    "name": "换牌不换渡口",
+    "category": "relic",
+    "description": "烧得掉上一幕，换不走最后那条渡船。",
+    "hint": "带着防风打火机通关。",
+    "requireVictory": true,
+    "condition": {
+      "op": "has",
+      "collection": "relics",
+      "id": "CARD_MODERN_LIGHTER"
+    }
   },
   {
-    "id": "T_WIN_BOOK", "name": "读书也识秤", "category": "relic",
-    "description": "告示看得懂，菜也能买足斤两。",
-    "hint": "带着旧蒙书与小杆秤通关。", "requireVictory": true,
-    "condition": { "op": "has", "collection": "relics", "id": "CARD_NATIVE_BOOK" }
+    "id": "T_WIN_BOOK",
+    "name": "杆秤不称人情",
+    "category": "relic",
+    "description": "旧书压着最后一张收据，杆秤过了三回没再多半斤。",
+    "hint": "带着蒙书与杆秤通关。",
+    "requireVictory": true,
+    "condition": {
+      "op": "has",
+      "collection": "relics",
+      "id": "CARD_NATIVE_BOOK"
+    }
+  },
+  {
+    "id": "T_COMBO_BROADCAST_TEAM",
+    "name": "精准到一寸",
+    "category": "combo",
+    "description": "官府牌的正向官威×1.12。告示上连字距都有批文。",
+    "hint": "同局拿到老式收音机和卷尺。",
+    "comboId": "COMBO_BROADCAST_TEAM"
+  },
+  {
+    "id": "T_COMBO_DRIFT_KITCHEN",
+    "name": "暖壶不送冷饭",
+    "category": "combo",
+    "description": "风雨牌体魄扣点×0.80。冷菜和热汤都到齐了，厨子等你验收。",
+    "hint": "同局拿到保温壶和保冷饭盒。",
+    "comboId": "COMBO_DRIFT_KITCHEN"
+  },
+  {
+    "id": "T_COMBO_PAPER_TRAIL",
+    "name": "人情留副本",
+    "category": "combo",
+    "description": "查账牌人脉扣点×0.80。一张回执，现在三家都有正本。",
+    "hint": "同局拿到回执胶章和复写纸。",
+    "comboId": "COMBO_PAPER_TRAIL"
+  },
+  {
+    "id": "T_COMBO_BATTERY_DANCE",
+    "name": "领拍不入群",
+    "category": "combo",
+    "description": "攒满5格进度就回1格电，与其他羁绊不叠减。你已经带完两段，后排还在等开场。",
+    "hint": "同局拿到一号备用电池和隔音耳塞。",
+    "comboId": "COMBO_BATTERY_DANCE"
+  },
+  {
+    "id": "T_A_DUCK_DAY",
+    "name": "鸭班排到收工",
+    "category": "milestone",
+    "description": "鸭当完白班，人把余下的工票用了正经地方。",
+    "hint": "派鸭上白班、演完兼职鸭短剧并通关。",
+    "requireVictory": true,
+    "condition": {
+      "op": "all",
+      "conditions": [
+        {
+          "op": "has",
+          "collection": "flags",
+          "id": "F_A_DUCK_DAY"
+        },
+        {
+          "op": "has",
+          "collection": "flags",
+          "id": "F_A_DUCK_CLOSED"
+        }
+      ]
+    }
   }
 ]

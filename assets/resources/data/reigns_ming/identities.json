@@ -6,9 +6,15 @@
     "caste": "C_REFUGEE",
     "startYear": 1628,
     "startAge": 18,
-    "title": "认路不认命",
-    "intro": "你跟乡亲离开陕北。大家认得路，只是这回得先找口饭吃。",
-    "initialStats": { "physique": 64, "silver": 35, "network": 60, "authority": 41 }
+    "avatarKey": "farmer",
+    "title": "行李只剩音响",
+    "intro": "乡亲问行李够不够，你打开包，里面只剩一件扩音的。",
+    "initialStats": {
+      "physique": 56,
+      "silver": 44,
+      "network": 55,
+      "authority": 45
+    }
   },
   {
     "id": "ID_CAPITAL_SOLDIER",
@@ -17,9 +23,15 @@
     "caste": "C_SOLDIER",
     "startYear": 1628,
     "startAge": 22,
-    "title": "听梆子就醒",
-    "intro": "家里轮到你值夜。头一晚还没出门，邻居就托你顺路找鸡。",
-    "initialStats": { "physique": 59, "silver": 41, "network": 40, "authority": 60 }
+    "avatarKey": "soldier",
+    "title": "一人能报两班",
+    "intro": "你来交夜班，领班听你试音，问能不能把早班也顺嘴报了。",
+    "initialStats": {
+      "physique": 54,
+      "silver": 45,
+      "network": 44,
+      "authority": 57
+    }
   },
   {
     "id": "ID_JIANGNAN_GENTRY",
@@ -28,8 +40,48 @@
     "caste": "C_GENTRY",
     "startYear": 1628,
     "startAge": 19,
-    "title": "账本接班人",
-    "intro": "长辈让你管家里的两条船。船还没见着，修船账先送来了。",
-    "initialStats": { "physique": 39, "silver": 65, "network": 48, "authority": 48 }
+    "avatarKey": "scholar",
+    "title": "祖产是两本账",
+    "intro": "长辈说传你两条船。你问船在哪，他指了指两本账。",
+    "initialStats": {
+      "physique": 44,
+      "silver": 58,
+      "network": 47,
+      "authority": 51
+    }
+  },
+  {
+    "id": "ID_CAPITAL_CLERK",
+    "name": "京师门房",
+    "region": "R_CAPITAL",
+    "caste": "C_CLERK",
+    "startYear": 1628,
+    "startAge": 20,
+    "avatarKey": "clerk",
+    "title": "九门开场白",
+    "intro": "本该念更次，你先给城门念了退换条款。",
+    "initialStats": {
+      "physique": 55,
+      "silver": 43,
+      "network": 49,
+      "authority": 53
+    }
+  },
+  {
+    "id": "ID_JIANGNAN_MC",
+    "name": "江南代班掌柜",
+    "region": "R_JIANGNAN",
+    "caste": "C_MARKET",
+    "startYear": 1628,
+    "startAge": 21,
+    "avatarKey": "merchant",
+    "title": "全街代班人",
+    "intro": "你试着喊两声开市，三家摊把今日账本推了过来。",
+    "initialStats": {
+      "physique": 47,
+      "silver": 56,
+      "network": 54,
+      "authority": 43
+    }
   }
 ]

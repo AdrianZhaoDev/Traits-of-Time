@@ -1,15 +1,15 @@
 import type { GamePlatform } from '../platform';
-import { drawReignsReportCard, encodeReignsChallengeQuery, parseReignsChallengeQuery } from './share';
+import { drawReignsReportCard } from './share';
 import type {
   ReignsChallengeInvite, ReignsRewardPlacement, ReignsRewardResult, ReignsSharePayload, ReignsShareResult,
-  ReignsSocialPort,
+  ReignsShareMenuContext, ReignsSocialPort,
 } from './types';
 
 declare const __WECHAT_REWARDED_AD_UNIT_ID__: string;
 
 type Query = Record<string, unknown>;
 type Launch = { query?: Query; scene?: number };
-type WechatShare = { title: string; query: string; imageUrl: string };
+type WechatShare = { title: string; query?: string; imageUrl?: string };
 type ShareCanvas = HTMLCanvasElement & { toTempFilePathSync?(options: { fileType: 'png' }): string };
 type RewardListener = (ready: boolean) => void;
 type AdClose = (value?: { isEnded?: boolean }) => void;
@@ -30,16 +30,40 @@ type Wechat = {
   onShareAppMessage?(cb: () => Partial<WechatShare>): void;
   offShareAppMessage?(cb: () => Partial<WechatShare>): void;
   showShareMenu?(options: { menus: string[] }): void;
-  hideShareMenu?(options: { menus: string[] }): void;
   createRewardedVideoAd?(options: { adUnitId: string; multiton?: boolean; disableFallbackSharePage?: boolean }): Ad;
   reportEvent?(event: string, fields: Record<string, string | number>): void;
 };
 
 const directMenu = { menus: ['shareAppMessage'] };
-const shareMenus = { menus: ['shareAppMessage', 'shareTimeline'] };
+const homeShare: WechatShare = { title: '穿越了这次我带大喇叭逆袭' };
 const eventName = /^[a-z][a-z0-9_]{0,63}$/;
-const reportField = /^(mode|seed|identity|elapsed_s|within_30s|victory|turns|death_id|combos|megaphone_uses|placement|status|amount)$/;
+const reportField = /^(mode|seed|identity|elapsed_s|within_15s|within_30s|victory|turns|death_id|combos|megaphone_uses|placement|option|status|amount)$/;
 const reportValue = /^[A-Za-z0-9_-]{0,64}$/;
+
+const contentVersionPattern = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+const identityPattern = /^[A-Z][A-Z0-9_]{0,63}$/;
+
+export function encodeReignsChallengeQuery(invite: ReignsChallengeInvite): string {
+  const { version, contentVersion, identityId, seed } = invite;
+  if (version !== 3 || !Number.isInteger(seed) || seed < 0 || seed > 0xffffffff
+    || typeof contentVersion !== 'string' || !contentVersionPattern.test(contentVersion)
+    || typeof identityId !== 'string' || !identityPattern.test(identityId)) throw new RangeError('无效的同身份挑战。');
+  return `sv=3&scene=reigns&cv=${encodeURIComponent(contentVersion)}&seed=${seed}&identityId=${encodeURIComponent(identityId)}`;
+}
+
+/** 微信查询和 URLSearchParams 已解码；这里不再次解码或宽松转换种子。 */
+export function parseReignsChallengeQuery(query: Record<string, unknown>): ReignsChallengeInvite | null {
+  const { sv, scene, cv, seed: raw, identityId } = query;
+  if (sv !== '3' || scene !== 'reigns' || typeof raw !== 'string' || !/^(0|[1-9][0-9]{0,9})$/.test(raw)
+    || typeof cv !== 'string' || !contentVersionPattern.test(cv)
+    || typeof identityId !== 'string' || !identityPattern.test(identityId)) return null;
+  const seed = Number(raw);
+  return seed <= 0xffffffff ? { version: 3, contentVersion: cv, seed, identityId } : null;
+}
+
+function sameInvite(a: ReignsChallengeInvite | null, b: ReignsChallengeInvite): boolean {
+  return a !== null && a.version === b.version && a.contentVersion === b.contentVersion && a.seed === b.seed && a.identityId === b.identityId;
+}
 
 function webQuery(host: Window): Query {
   const query: Query = Object.create(null);
@@ -49,8 +73,8 @@ function webQuery(host: Window): Query {
   return query;
 }
 
-function shareTitle({ summary }: ReignsSharePayload): string {
-  return `${summary.deathName} · 第${summary.maxAct}幕 · 存活 ${summary.turnsSurvived} 回合`;
+function shareTitle({ board }: ReignsSharePayload): string {
+  return `${board.masthead}｜${board.stamp.text}｜撑到第${board.turnsSurvived}幕`;
 }
 
 function rewardVideo(wx: Wechat | undefined, adUnitId: string) {
@@ -158,14 +182,14 @@ export function createReignsSocialPlatform(
   let disposed = false;
   let sharing = false;
   let menuRegistered = false;
-  let menuShare: { payload: ReignsSharePayload; data: WechatShare } | undefined;
+  let menuShare = homeShare;
+  let cached: { key: string; imageUrl?: string; file?: File } | undefined;
 
   function receive(query?: Query, explicitEntry = false) {
     if (disposed || !query) return;
     const incoming = parseReignsChallengeQuery(query);
-    if (!incoming || (pending?.seed === incoming.seed && pending.identityId === incoming.identityId)) return;
-    let key: string;
-    try { key = encodeReignsChallengeQuery(incoming.seed, incoming.identityId ?? ''); } catch { return; }
+    if (!incoming || sameInvite(pending, incoming)) return;
+    const key = encodeReignsChallengeQuery(incoming);
     if (!explicitEntry && seen.has(key)) return;
     seen.add(key);
     pending = incoming;
@@ -178,11 +202,7 @@ export function createReignsSocialPlatform(
     receive(launch?.query, scene === 1007 || scene === 1008 || scene === 1044 || scene === 1096);
   };
   const pop = () => { if (host && !disposed) receive(webQuery(host), true); };
-  const menu = (): Partial<WechatShare> => menuShare ? { ...menuShare.data } : {};
-  function hideShareMenu() {
-    menuShare = undefined;
-    try { wx?.hideShareMenu?.(shareMenus); } catch { /* 宿主可能不支持此菜单。 */ }
-  }
+  const menu = (): WechatShare => ({ ...menuShare });
 
   if (host) {
     receive(webQuery(host));
@@ -190,61 +210,71 @@ export function createReignsSocialPlatform(
   } else if (wx) {
     try { receive(wx.getLaunchOptionsSync?.()?.query); } catch { /* 启动参数不可用不阻止开局。 */ }
     try { wx.onShow?.(show); } catch { /* 宿主可能不支持此监听。 */ }
-    hideShareMenu();
-  }
-
-  function prepareWechatShare(payload: ReignsSharePayload): WechatShare | undefined {
-    // 同种子也可能打出不同战报，只复用已设置的这一份结果。
-    if (menuShare?.payload === payload) return menuShare.data;
-    const query = encodeReignsChallengeQuery(payload.seed, payload.identityId);
-    const canvas = drawReignsReportCard(platform, payload.summary, payload.relicNames) as ShareCanvas;
-    const imageUrl = canvas.toTempFilePathSync?.({ fileType: 'png' });
-    if (imageUrl) return { title: shareTitle(payload), query, imageUrl };
-  }
-
-  function setCurrentShare(payload: ReignsSharePayload | null) {
-    if (disposed || !wx) return;
     try {
-      if (payload && wx.onShareAppMessage && wx.showShareMenu) {
-        const data = prepareWechatShare(payload);
-        if (data) {
-          menuShare = { payload, data };
-          if (!menuRegistered) {
-            wx.onShareAppMessage(menu);
-            menuRegistered = true;
-          }
-          wx.showShareMenu(directMenu);
-          return;
+      if (wx.onShareAppMessage) {
+        wx.onShareAppMessage(menu);
+        menuRegistered = true;
+      }
+    } catch { /* 无转发回调的宿主仍可用主动分享。 */ }
+    try { wx.showShareMenu?.(directMenu); } catch { /* 不影响开局。 */ }
+  }
+
+  function prepareReport(payload: ReignsSharePayload) {
+    if (cached?.key === payload.key) return cached;
+    const result: NonNullable<typeof cached> = { key: payload.key };
+    cached = result; // 失败也绑定本期号外；同步菜单不能借用上期图片。
+    try {
+      if (wx) {
+        const canvas = drawReignsReportCard(platform, payload.board) as ShareCanvas;
+        result.imageUrl = canvas.toTempFilePathSync?.({ fileType: 'png' }) || undefined;
+      } else if (typeof navigation?.share === 'function' && typeof navigation.canShare === 'function') {
+        const data = drawReignsReportCard(platform, payload.board).toDataURL('image/png');
+        const encoded = data.startsWith('data:image/png;base64,') && data.split(',')[1];
+        if (encoded) {
+          const bytes = Uint8Array.from(atob(encoded), character => character.charCodeAt(0));
+          result.file = new File([bytes], 'reigns-report.png', { type: 'image/png' });
         }
       }
-    } catch { /* 战报或菜单不可用时也要清掉旧邀请。 */ }
-    hideShareMenu();
+    } catch { /* 微信菜单和 Web 可继续发当前挑战文字。 */ }
+    return result;
+  }
+
+  function setCurrentShare(context: ReignsShareMenuContext) {
+    if (disposed) return;
+    menuShare = homeShare;
+    if (context.kind === 'home') return;
+    if (context.kind === 'run') {
+      cached = undefined;
+      menuShare = { title: '同身份开新局｜敢撑过第30幕吗？', query: encodeReignsChallengeQuery(context.invite) };
+      return;
+    }
+    const { payload } = context;
+    const { imageUrl } = prepareReport(payload);
+    menuShare = { title: shareTitle(payload), query: encodeReignsChallengeQuery(payload.invite), ...(imageUrl && { imageUrl }) };
   }
 
   async function shareReport(payload: ReignsSharePayload): Promise<ReignsShareResult> {
     if (disposed || sharing) return 'unavailable';
     sharing = true;
     try {
+      const query = encodeReignsChallengeQuery(payload.invite);
       if (typeof wx?.shareAppMessage === 'function') {
-        const outgoing = prepareWechatShare(payload);
-        if (!outgoing) return 'unavailable';
-        wx.shareAppMessage({ ...outgoing });
+        const { imageUrl } = prepareReport(payload);
+        if (!imageUrl) return 'unavailable';
+        wx.shareAppMessage({ title: shareTitle(payload), query, imageUrl });
         return 'opened';
       }
       if (!host || !navigation) return 'unavailable';
       const url = new URL(host.location.href);
-      url.search = encodeReignsChallengeQuery(payload.seed, payload.identityId);
+      url.search = query;
       url.hash = '';
       const link = url.href;
       if (typeof navigation.share === 'function') {
-        const plain: ShareData = { title: shareTitle(payload), text: payload.summary.epitaph, url: link };
+        const plain: ShareData = { title: shareTitle(payload), text: payload.board.epitaph, url: link };
         let outgoing = plain;
-        if (typeof navigation.canShare === 'function') {
+        const { file } = prepareReport(payload);
+        if (file && typeof navigation.canShare === 'function') {
           try {
-            // 同步导出以保留用户激活；只接收文本的平台也能看到挑战链接。
-            const encoded = drawReignsReportCard(platform, payload.summary, payload.relicNames).toDataURL('image/png').split(',')[1];
-            const bytes = Uint8Array.from(atob(encoded), character => character.charCodeAt(0));
-            const file = new File([bytes], 'reigns-report.png', { type: 'image/png' });
             const withImage = { ...plain, text: `${plain.text}\n${link}`, files: [file] };
             if (navigation.canShare(withImage)) outgoing = withImage;
           } catch { /* 图片不可用时仍可分享文字和链接。 */ }
@@ -280,7 +310,7 @@ export function createReignsSocialPlatform(
       return () => { challenges.delete(cb); };
     },
     clearPendingChallenge(invite) {
-      if (pending?.seed === invite.seed && pending.identityId === invite.identityId) pending = null;
+      if (sameInvite(pending, invite)) pending = null;
     },
     setCurrentShare,
     shareReport,
@@ -307,7 +337,8 @@ export function createReignsSocialPlatform(
       challenges.clear();
       seen.clear();
       pending = null;
-      hideShareMenu();
+      menuShare = homeShare;
+      cached = undefined;
       try { wx?.offShow?.(show); } catch { /* 已禁止处理旧回调。 */ }
       try { if (menuRegistered) wx?.offShareAppMessage?.(menu); } catch { /* 已清掉旧邀请。 */ }
       host?.removeEventListener('popstate', pop);

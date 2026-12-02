@@ -1,17 +1,138 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "content_id": "reigns_ming",
-  "content_version": "0.3.0-phase3",
+  "content_version": "0.4.0-route-a",
   "total_cards_target": 30,
-  "relic_draft_turns": [6, 14],
+  "relic_draft_turns": [
+    2,
+    6,
+    14
+  ],
   "boss_schedule": [
-    { "turn": 4, "card_id": "B_1629_LOCKDOWN", "year": 1629, "act": 1 },
-    { "turn": 9, "card_id": "B_1633_DROUGHT_LOCUSTS", "year": 1633, "act": 1 },
-    { "turn": 13, "card_id": "B_1636_CENTRAL_FAMINE", "year": 1636, "act": 2 },
-    { "turn": 18, "card_id": "B_1641_LUOYANG_DISPATCH", "year": 1641, "act": 2 },
-    { "turn": 22, "card_id": "B_1642_YELLOW_RIVER", "year": 1642, "act": 3 },
-    { "turn": 25, "card_id": "B_1643_CAPITAL_EPIDEMIC", "year": 1643, "act": 3 },
-    { "turn": 28, "card_id": "B_1644_CAPITAL_TRANSITION", "year": 1644, "act": 3 },
-    { "turn": 30, "card_id": "B_1645_YANGZHOU_DISPATCH", "year": 1645, "act": 3 }
+    {
+      "turn": 4,
+      "card_id": "B_1629_LOCKDOWN",
+      "year": 1629,
+      "act": 1
+    },
+    {
+      "turn": 9,
+      "card_id": "B_1633_DROUGHT_LOCUSTS",
+      "year": 1633,
+      "act": 1
+    },
+    {
+      "turn": 13,
+      "card_id": "B_1636_CENTRAL_FAMINE",
+      "year": 1636,
+      "act": 2
+    },
+    {
+      "turn": 18,
+      "card_id": "B_1641_LUOYANG_DISPATCH",
+      "year": 1641,
+      "act": 2
+    },
+    {
+      "turn": 22,
+      "card_id": "B_1642_YELLOW_RIVER",
+      "year": 1642,
+      "act": 3
+    },
+    {
+      "turn": 25,
+      "card_id": "B_1643_CAPITAL_EPIDEMIC",
+      "year": 1643,
+      "act": 3
+    },
+    {
+      "turn": 28,
+      "card_id": "B_1644_CAPITAL_TRANSITION",
+      "year": 1644,
+      "act": 3
+    },
+    {
+      "turn": 30,
+      "card_id": "B_1645_YANGZHOU_DISPATCH",
+      "year": 1645,
+      "act": 3
+    }
+  ],
+  "opening_card_id": "N_A_LOUDSPEAKER_OPEN",
+  "talents": [
+    {
+      "id": "TAL_A_CAP",
+      "name": "加一格电池仓",
+      "summary": "喇叭最多装三格电，出厂不替你充。",
+      "cost": 100,
+      "requires": [],
+      "effect": {
+        "kind": "charge_cap",
+        "amount": 1
+      }
+    },
+    {
+      "id": "TAL_A_HEADSTART",
+      "name": "出厂多充一格",
+      "summary": "下次落地就有两格电。",
+      "cost": 180,
+      "requires": [
+        "TAL_A_CAP"
+      ],
+      "effect": {
+        "kind": "initial_charge",
+        "amount": 1
+      }
+    },
+    {
+      "id": "TAL_A_DRAFT_REFRESH",
+      "name": "补给退换单",
+      "summary": "每局可在一轮未领的补给中免费换一批。",
+      "cost": 120,
+      "requires": [],
+      "effect": {
+        "kind": "free_draft_reroll",
+        "amount": 1
+      }
+    },
+    {
+      "id": "TAL_A_EXTRA_SLOT",
+      "name": "开机双口袋",
+      "summary": "背包扩到四格，第2幕补给可以接连拿两件。",
+      "cost": 230,
+      "requires": [
+        "TAL_A_DRAFT_REFRESH"
+      ],
+      "effect": {
+        "kind": "extra_starter_pick",
+        "amount": 1
+      }
+    },
+    {
+      "id": "TAL_A_GATE_CLERK",
+      "name": "城门临时解说",
+      "summary": "下次穿越有机会抽到京师门房。",
+      "cost": 140,
+      "requires": [
+        "TAL_A_DRAFT_REFRESH"
+      ],
+      "effect": {
+        "kind": "unlock_identity",
+        "identityId": "ID_CAPITAL_CLERK"
+      }
+    },
+    {
+      "id": "TAL_A_MARKET_MC",
+      "name": "路边兼职主理",
+      "summary": "下次穿越有机会抽到江南代班掌柜。",
+      "cost": 150,
+      "requires": [
+        "TAL_A_GATE_CLERK"
+      ],
+      "effect": {
+        "kind": "unlock_identity",
+        "identityId": "ID_JIANGNAN_MC"
+      }
+    }
   ]
 }

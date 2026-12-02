@@ -6,6 +6,7 @@ import { createReignsSocialPlatform } from './reigns/social';
 import { SwipeStore } from './reigns/store';
 
 async function startWeb(): Promise<void> {
+  const launchedAt = Date.now();
   let release: (() => void) | null = null;
   try {
     const canvas = document.getElementById('game');
@@ -14,9 +15,8 @@ async function startWeb(): Promise<void> {
     const ownership = await acquireWebSessionLock(navigator.locks);
     release = ownership.release;
     const { bundle } = getReignsMingContent();
-    const defaultUnlocked = bundle.relics.filter((relic) => relic.unlockCost === 0).map((relic) => relic.id);
-    const store = new SwipeStore(platform.storage, bundle.manifest.content_version, defaultUnlocked, Boolean(ownership.reason));
-    const social = createReignsSocialPlatform(platform, Date.now());
+    const store = new SwipeStore(platform.storage, bundle, Boolean(ownership.reason));
+    const social = createReignsSocialPlatform(platform, launchedAt);
     const controller = new SwipeController(bundle, store, ownership.reason, social);
     const renderer = new SwipeRenderer(platform, controller);
     if (import.meta.env.DEV) {

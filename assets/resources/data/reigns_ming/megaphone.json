@@ -3,64 +3,570 @@
   "initialCharge": 1,
   "maxCharge": 2,
   "chargeIntervalCards": 6,
-  "crisisLowThreshold": 15,
-  "crisisHighThreshold": 85,
-  "fallbackTemplates": {
-    "bandit": {
-      "line": "东口亮灯！巡丁都在，别一个人追！",
-      "choice": { "label": "喊巡丁来照应", "delta": { "physique": -3, "network": 7, "authority": -4 }, "resultText": "巡丁应声赶来，巷里的人散开了。" }
+  "modes": {
+    "clearance": {
+      "name": "清仓甩卖",
+      "description": "把调货喊成秒杀，银粮和人情当场另算。",
+      "fallbackTemplates": {
+        "bandit": {
+          "line": "挂的是收据，不是拦路告示！付过别再付！",
+          "choice": {
+            "label": "摊位费用归柜",
+            "delta": {
+              "physique": 1,
+              "silver": 4,
+              "network": -4,
+              "authority": -2
+            },
+            "resultText": "算清了哪笔进过柜，从此没人给空收据付第二次。"
+          }
+        },
+        "famine": {
+          "line": "就这些粮，今天只按手边的份卖！下月的别插队！",
+          "choice": {
+            "label": "小份现时供应",
+            "delta": {
+              "physique": 2,
+              "silver": 4,
+              "network": -3,
+              "authority": -2
+            },
+            "resultText": "商户都肯按手边付钱。等明天的转身给别家留了话。"
+          }
+        },
+        "epidemic": {
+          "line": "叫号归郎中！送饭不找二手号，不按复诊加钱！",
+          "choice": {
+            "label": "送饭只按一份",
+            "delta": {
+              "physique": 2,
+              "silver": 3,
+              "network": -3,
+              "authority": -2
+            },
+            "resultText": "差钱单独记了，伙计不再把大碗也拿去候诊。"
+          }
+        },
+        "night_patrol": {
+          "line": "灯油一价，值夜另价！没当班的请别先来领灯钱！",
+          "choice": {
+            "label": "巡灯分开报价",
+            "delta": {
+              "physique": 2,
+              "silver": 4,
+              "network": -4,
+              "authority": -2
+            },
+            "resultText": "门口少挂一盏灯，灯油行没从纸上找出另一滴。"
+          }
+        },
+        "craft": {
+          "line": "样品单卖！墙里那块不加购，修理钱等干完再结！",
+          "choice": {
+            "label": "样品不连工钱",
+            "delta": {
+              "physique": 1,
+              "silver": 4,
+              "network": -3,
+              "authority": -2
+            },
+            "resultText": "买主收走小样，师傅把墙里那块价签摘了。"
+          }
+        },
+        "official": {
+          "line": "这单只卖抄本！想接原差的，请自己去报经手人！",
+          "choice": {
+            "label": "纸牌不包差事",
+            "delta": {
+              "physique": 2,
+              "silver": 3,
+              "network": -4,
+              "authority": -2
+            },
+            "resultText": "原差去了该去的地方，抄本的工钱留在桌上。"
+          }
+        },
+        "rumour": {
+          "line": "一则消息卖一份！听来的下半句若不对，不赔上一句！",
+          "choice": {
+            "label": "旧话不能复售",
+            "delta": {
+              "physique": 2,
+              "silver": 4,
+              "network": -4,
+              "authority": -2
+            },
+            "resultText": "街面只剩有出处的那份，卖纸的倒还想翻一版。"
+          }
+        },
+        "accounting": {
+          "line": "算盘响一回不算多一单！收据上有才按有的卖！",
+          "choice": {
+            "label": "实收一笔一价",
+            "delta": {
+              "physique": 2,
+              "silver": 4,
+              "network": -4,
+              "authority": -2
+            },
+            "resultText": "账台合上一册，伙计说倒可以按空出来的页卖纸。"
+          }
+        },
+        "weather": {
+          "line": "今儿改签！风带来的额外客一概不算你的席！",
+          "choice": {
+            "label": "风雨改签一回",
+            "delta": {
+              "physique": 2,
+              "silver": 4,
+              "network": -4,
+              "authority": -2
+            },
+            "resultText": "摊移到棚下，篷布滴下的那排水点不记新客。"
+          }
+        },
+        "flood": {
+          "line": "按新泊点收钱！旧票印的方向不另收找路费！",
+          "choice": {
+            "label": "到新泊点再付",
+            "delta": {
+              "physique": 2,
+              "silver": 4,
+              "network": -4,
+              "authority": -2
+            },
+            "resultText": "钱付到了新案上，船夫把没人认领的旧号写回废册。"
+          }
+        },
+        "fire": {
+          "line": "旧押钱一条一条清！纸上写三家不等于开了三家柜！",
+          "choice": {
+            "label": "清的是账不是店",
+            "delta": {
+              "physique": 2,
+              "silver": 4,
+              "network": -4,
+              "authority": -2
+            },
+            "resultText": "押钱理出来了，倒有一份原来就是纸夹花押。"
+          }
+        },
+        "market": {
+          "line": "今天只售眼前这一份！摊位和柜子均不附送！",
+          "choice": {
+            "label": "不附备用摊位",
+            "delta": {
+              "physique": 2,
+              "silver": 4,
+              "network": -4,
+              "authority": -2
+            },
+            "resultText": "货归各家，几个拿来占地的凳子终于被搬离。"
+          }
+        },
+        "travel": {
+          "line": "谁到哪就付到哪！收据走过的路不算脚程！",
+          "choice": {
+            "label": "按实到才给脚钱",
+            "delta": {
+              "physique": 2,
+              "silver": 4,
+              "network": -4,
+              "authority": -2
+            },
+            "resultText": "落地的那队领了钱，跑得最快的那张纸收回空栏。"
+          }
+        }
+      },
+      "defaultFallback": {
+        "line": "眼下这一件按眼下的价！没见着的别跟着付！",
+        "choice": {
+          "label": "只售手边这份",
+          "delta": {
+            "physique": 2,
+            "silver": 4,
+            "network": -4,
+            "authority": -2
+          },
+          "resultText": "钱付到实处，收完的人留下一堆没用着的空签。"
+        }
+      }
     },
-    "famine": {
-      "line": "先报家里几口人！后排也听得见，不用挤！",
-      "choice": { "label": "隔着人群报数", "delta": { "physique": 6, "silver": -4, "network": 4 }, "resultText": "粮棚听清了各家人数，按份盛粮。" }
+    "dance": {
+      "name": "广场舞领拍",
+      "description": "用节拍挪队形，也花腿脚和工钱。",
+      "fallbackTemplates": {
+        "bandit": {
+          "line": "货在左，人往右！空手的到我身后领最后一拍！",
+          "choice": {
+            "label": "各人站一边",
+            "delta": {
+              "physique": -3,
+              "silver": -2,
+              "network": 4,
+              "authority": 1
+            },
+            "resultText": "声歇以后摊前只留下真打算走这一程的人。"
+          }
+        },
+        "famine": {
+          "line": "抬袋一拍，提碗两拍！嘴里报数的先莫跟第三拍！",
+          "choice": {
+            "label": "粮勺分三拍",
+            "delta": {
+              "physique": -3,
+              "silver": -2,
+              "network": 4,
+              "authority": 1
+            },
+            "resultText": "队散了两排，只有量最后一勺的人还是你。"
+          }
+        },
+        "epidemic": {
+          "line": "叫号的人用左手，送饭的人用右手！碗不要跟拍！",
+          "choice": {
+            "label": "号归号饭归饭",
+            "delta": {
+              "physique": -3,
+              "silver": -1,
+              "network": 4,
+              "authority": 2
+            },
+            "resultText": "人按号走，饭按名到，剩下的空位不必再叫。"
+          }
+        },
+        "night_patrol": {
+          "line": "一步跟一拍！听见多一声的别迈两次腿！",
+          "choice": {
+            "label": "脚响合一拍",
+            "delta": {
+              "physique": -3,
+              "silver": -2,
+              "network": 4,
+              "authority": 2
+            },
+            "resultText": "值夜的人顺着灯走完，最后一盏照着你没换班的牌。"
+          }
+        },
+        "craft": {
+          "line": "先看料，后看手！左边够了就不跟右边抢下一拍！",
+          "choice": {
+            "label": "工料放两边",
+            "delta": {
+              "physique": -3,
+              "silver": -2,
+              "network": 4,
+              "authority": 1
+            },
+            "resultText": "工班没再抢料，倒问领拍的工时算在哪一头。"
+          }
+        },
+        "official": {
+          "line": "头一拍站好，第二拍拿纸，盖完的人先别给对面领拍！",
+          "choice": {
+            "label": "分班盖两拍",
+            "delta": {
+              "physique": -3,
+              "silver": -2,
+              "network": 4,
+              "authority": 1
+            },
+            "resultText": "两班都认得自己的纸，再没谁顺手替另一班签上。"
+          }
+        },
+        "rumour": {
+          "line": "听过前一半的站左！听过后一半的换边再说！",
+          "choice": {
+            "label": "正反话分开拍",
+            "delta": {
+              "physique": -3,
+              "silver": -2,
+              "network": 4,
+              "authority": 1
+            },
+            "resultText": "左右都说完才发现，只有最后一排听的是同一件事。"
+          }
+        },
+        "accounting": {
+          "line": "半份别拍两声！账本自己不能答到！",
+          "choice": {
+            "label": "数一件拍一响",
+            "delta": {
+              "physique": -3,
+              "silver": -2,
+              "network": 4,
+              "authority": 1
+            },
+            "resultText": "工钱逐位对过，剩下没发的是那声多拍。"
+          }
+        },
+        "weather": {
+          "line": "挪半步再拍一下！伞先收一收，别让风固定领拍！",
+          "choice": {
+            "label": "沿檐跟着拍",
+            "delta": {
+              "physique": -3,
+              "silver": -2,
+              "network": 4,
+              "authority": 2
+            },
+            "resultText": "人都收到了檐下，外头那只撑开的伞还算原位。"
+          }
+        },
+        "flood": {
+          "line": "一拍认石阶！后来的别跟前船抢同一声！",
+          "choice": {
+            "label": "跟水口叫号",
+            "delta": {
+              "physique": -4,
+              "silver": -2,
+              "network": 4,
+              "authority": 1
+            },
+            "resultText": "停靠各有地方，岸上的人终于不拿凳子占泊口。"
+          }
+        },
+        "fire": {
+          "line": "听一拍放旧单，听下一拍才收新收据！别抢盖章那声！",
+          "choice": {
+            "label": "分清要退哪一份",
+            "delta": {
+              "physique": -3,
+              "silver": -2,
+              "network": 4,
+              "authority": 1
+            },
+            "resultText": "旧单终于只跟着自己那一家，没再顺势并一户。"
+          }
+        },
+        "market": {
+          "line": "提走跟一拍，领票跟两拍！后面的别给前人加拍！",
+          "choice": {
+            "label": "取货先空一步",
+            "delta": {
+              "physique": -3,
+              "silver": -1,
+              "network": 4,
+              "authority": 1
+            },
+            "resultText": "票货相遇了，伙计把多打的那几拍记到下次开张。"
+          }
+        },
+        "travel": {
+          "line": "左手报前站，右手报后站！站错边的先别往前走！",
+          "choice": {
+            "label": "一步一条路",
+            "delta": {
+              "physique": -3,
+              "silver": -2,
+              "network": 4,
+              "authority": 1
+            },
+            "resultText": "两拨在路口各等对了人，只有领拍拍错了一只袖。"
+          }
+        }
+      },
+      "defaultFallback": {
+        "line": "头一拍先站定，第二拍才接话！抢拍的请到后头！",
+        "choice": {
+          "label": "按先后跟两拍",
+          "delta": {
+            "physique": -3,
+            "silver": -2,
+            "network": 4,
+            "authority": 1
+          },
+          "resultText": "原先抢话的最后离开，说后头那一拍倒听明白了。"
+        }
+      }
     },
-    "epidemic": {
-      "line": "听得见就别过来，站在门外等郎中！",
-      "choice": { "label": "隔院喊话分流", "delta": { "physique": 8, "network": -3, "authority": 3 }, "resultText": "等诊的人不再挤门，郎中逐个叫人。" }
-    },
-    "night_patrol": {
-      "line": "听见的敲两下梆子！我好认你在哪头。",
-      "choice": { "label": "喊更夫敲梆子", "delta": { "physique": -3, "network": 6, "authority": 4 }, "resultText": "两头都敲了梆子，巡丁循声会合。" }
-    },
-    "craft": {
-      "line": "先别上手！木匠说的是左边那块！",
-      "choice": { "label": "替木匠传个话", "delta": { "physique": -3, "silver": 6, "authority": 3 }, "resultText": "隔壁工位也听清了，省下一轮返工。" }
-    },
-    "official": {
-      "line": "名单从头念！最后一排听得清吗？",
-      "choice": { "label": "大声念清名单", "delta": { "physique": -2, "network": 6, "authority": -5 }, "resultText": "书吏漏了一行，后排的人听出来了。" }
-    },
-    "rumour": {
-      "line": "说是亲眼见的，劳驾出来再说一遍！",
-      "choice": { "label": "喊人当面对质", "delta": { "network": -4, "authority": 7 }, "resultText": "问了三个人，原来都只听过传话。" }
-    },
-    "accounting": {
-      "line": "先念数目，再念名字！有出入的来这桌核对。",
-      "choice": { "label": "喊各家来对账", "delta": { "silver": -3, "network": 5, "authority": -4 }, "resultText": "各户听到自己的账，漏记的过来补上。" }
-    },
-    "weather": {
-      "line": "别挤在檐口！里面还有空，给淋透的人让一下。",
-      "choice": { "label": "喊人进棚躲雨", "delta": { "physique": 6, "silver": -4, "network": 3 }, "resultText": "棚里腾出干地方，湿衣服也能晾一晾。" }
-    },
-    "flood": {
-      "line": "往高处走！到了石阶口就停下等人。",
-      "choice": { "label": "喊大家往高处走", "delta": { "physique": -4, "silver": -3, "network": 7 }, "resultText": "前队先上石阶，等齐了再往前走。" }
-    },
-    "fire": {
-      "line": "到空地上点人！落下东西先别回去拿。",
-      "choice": { "label": "在空地挨个点名", "delta": { "physique": -4, "network": 7, "authority": -3 }, "resultText": "邻里听声应了，找人的也退到了空地。" }
-    },
-    "market": {
-      "line": "想买的往里走，路过的从外头绕！",
-      "choice": { "label": "喊街坊让出过道", "delta": { "silver": 4, "network": 5, "authority": -4 }, "resultText": "过道让了出来，肯买的人也没走错摊。" }
-    },
-    "travel": {
-      "line": "先停下！认路的来前头，不认识的别自己走。",
-      "choice": { "label": "喊熟路的人带队", "delta": { "physique": -3, "network": 6, "authority": -4 }, "resultText": "熟路的人到了队前，大伙没再往两头走。" }
+    "pitch": {
+      "name": "甲方画饼",
+      "description": "当众重定交付，谁签单谁得管后续。",
+      "fallbackTemplates": {
+        "bandit": {
+          "line": "商议的是这段路的挂账，后半段一概不签！",
+          "choice": {
+            "label": "只认原来字据",
+            "delta": {
+              "physique": 2,
+              "silver": -3,
+              "network": -2,
+              "authority": 4
+            },
+            "resultText": "两拨用印人各收回一张写得过远的纸。"
+          }
+        },
+        "famine": {
+          "line": "纸上有数不等于锅里有饭！下一茬请另列一页！",
+          "choice": {
+            "label": "下一茬不验收",
+            "delta": {
+              "physique": 2,
+              "silver": -3,
+              "network": -2,
+              "authority": 4
+            },
+            "resultText": "账后多出一页新约，今天的锅总算有人守。"
+          }
+        },
+        "epidemic": {
+          "line": "郎中负责诊治，送饭签收另外一栏！别把伙计写成郎中！",
+          "choice": {
+            "label": "只签送饭事",
+            "delta": {
+              "physique": 2,
+              "silver": -3,
+              "network": -3,
+              "authority": 4
+            },
+            "resultText": "夹在候诊表里的饭条拿走，各去各的柜。"
+          }
+        },
+        "night_patrol": {
+          "line": "今晚只交付这一更。后半夜的工钱另写，别押在灯座下！",
+          "choice": {
+            "label": "值更不连期",
+            "delta": {
+              "physique": 2,
+              "silver": -3,
+              "network": -2,
+              "authority": 4
+            },
+            "resultText": "领班把两更分开，顺便把早班的单藏到背面。"
+          }
+        },
+        "craft": {
+          "line": "没做的不签，做完的不复签！手艺不能盖成三份！",
+          "choice": {
+            "label": "只验做好的",
+            "delta": {
+              "physique": 2,
+              "silver": -3,
+              "network": -2,
+              "authority": 4
+            },
+            "resultText": "用料表发回了两份，有人连原本的纸也想另收一份。"
+          }
+        },
+        "official": {
+          "line": "此项只负责签这一页，最后一笔不许把前后册也包进来！",
+          "choice": {
+            "label": "不加到终身",
+            "delta": {
+              "physique": 2,
+              "silver": -3,
+              "network": -2,
+              "authority": 4
+            },
+            "resultText": "书手合上那几册，特意把你的名字抄得最小。"
+          }
+        },
+        "rumour": {
+          "line": "要抄只抄原句！听了三手的别写成亲眼看见！",
+          "choice": {
+            "label": "先验来话的人",
+            "delta": {
+              "physique": 2,
+              "silver": -3,
+              "network": -2,
+              "authority": 4
+            },
+            "resultText": "最早传的一位自己过来看，把「听说」抄回第一行。"
+          }
+        },
+        "accounting": {
+          "line": "账本写了几栏不等于来了几车，验完我们再签！",
+          "choice": {
+            "label": "只验账上实物",
+            "delta": {
+              "physique": 2,
+              "silver": -3,
+              "network": -2,
+              "authority": 4
+            },
+            "resultText": "没来的一车始终没来，伙计反复问能不能先给它持一页。"
+          }
+        },
+        "weather": {
+          "line": "只交付棚下的干桌！风从哪里来，不由咱们签保证！",
+          "choice": {
+            "label": "只保证干桌",
+            "delta": {
+              "physique": 2,
+              "silver": -3,
+              "network": -2,
+              "authority": 4
+            },
+            "resultText": "伙计把空保票退了，往新纸上添了两次「棚下」。"
+          }
+        },
+        "flood": {
+          "line": "别让水印冒充公章！等船靠稳再核渡单！",
+          "choice": {
+            "label": "验靠稳再盖章",
+            "delta": {
+              "physique": 2,
+              "silver": -3,
+              "network": -2,
+              "authority": 4
+            },
+            "resultText": "新单干着就签，管单的人先另借一块淋不着的木板。"
+          }
+        },
+        "fire": {
+          "line": "交接清的是原来的押款，修好后新单另开；这回别混在一栏。",
+          "choice": {
+            "label": "原店原单处理",
+            "delta": {
+              "physique": 2,
+              "silver": -3,
+              "network": -2,
+              "authority": 4
+            },
+            "resultText": "先交了一本清过的账，掌柜又拿来一个空账皮准备开张。"
+          }
+        },
+        "market": {
+          "line": "今日到柜再验货！同一件东西不在旁边的桌上也签一回！",
+          "choice": {
+            "label": "一个柜台一笔单",
+            "delta": {
+              "physique": 2,
+              "silver": -3,
+              "network": -2,
+              "authority": 4
+            },
+            "resultText": "柜台盖成一笔，木匠问空出来的一张桌怎么租。"
+          }
+        },
+        "travel": {
+          "line": "接的是一程，不把下一程附在纸背！到了再请你签字。",
+          "choice": {
+            "label": "终点写在末行",
+            "delta": {
+              "physique": 2,
+              "silver": -3,
+              "network": -2,
+              "authority": 4
+            },
+            "resultText": "路单写到终点就停，店家把多出的笔划留给下一程。"
+          }
+        }
+      },
+      "defaultFallback": {
+        "line": "今天只做这一件！多写的要求留一页等下次！",
+        "choice": {
+          "label": "只验本次这件",
+          "delta": {
+            "physique": 2,
+            "silver": -3,
+            "network": -2,
+            "authority": 4
+          },
+          "resultText": "照约签了一页，后面的空白暂时没人抢着写。"
+        }
+      }
     }
-  },
-  "defaultFallback": {
-    "line": "都听得见！不必围上来，咱们一个个说。",
-    "choice": { "label": "喊大家挨个说", "delta": { "physique": -3, "network": 5, "authority": -3 }, "resultText": "后排听清了，自己把过道让了出来。" }
   }
 }

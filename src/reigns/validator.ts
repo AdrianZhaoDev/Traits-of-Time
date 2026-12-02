@@ -1,20 +1,15 @@
+import { EXPRESSIONS, MEGAPHONE_MODES, PORTRAIT_KEYS, SWIPE_STATS } from './types';
 import type {
-  MegaphoneOverride, ReignsContentBundle, ReignsValidationIssue, ReignsValidationResult, SwipeChoice, SwipeCondition, SwipeStat,
+  CardSide, MegaphoneOverride, ReignsContentBundle, ReignsValidationIssue, ReignsValidationResult, SwipeCardDef, SwipeChoice, SwipeCondition,
 } from './types';
 
-const STATS: readonly SwipeStat[] = ['physique', 'silver', 'network', 'authority'];
 const EDGES = ['min', 'max'] as const;
 const ACTS = [1, 2, 3];
 const REGIONS = ['R_SHANBEI', 'R_CAPITAL', 'R_JIANGNAN'];
-const PORTRAITS: Record<string, true> = {
-  edict: true, magistrate: true, clerk: true, merchant: true, farmer: true, doctor: true, patrol: true, soldier: true,
-  kid: true, bandit: true, taoist: true, beggar: true, craftsman: true, scholar: true,
-};
 const COMPARATORS = ['eq', 'ne', 'lt', 'lte', 'gt', 'gte'];
-const CONDITION_NUMBERS = [...STATS, 'act', 'turn'];
+const CONDITION_NUMBERS = [...SWIPE_STATS, 'act', 'turn'];
 const TITLE_CATEGORIES = ['combo', 'victory', 'milestone', 'relic'];
 const RARITIES = ['N', 'R', 'SR', 'SSR'];
-const VICTORY_ID = 'D_VICTORY_1645';
 const RED_LINE = /推翻(?:大明|朝廷)|自立为帝|起义|造反|称帝|皇位|篡位|夺权|逼宫|建国|登基|妖道|鬼神下凡|天神显灵|开坛作法|呼风唤雨|血祭|碎尸|鲜血四溅|开膛破肚/u;
 
 type Report = (path: string, code: string, message: string) => void;
@@ -46,8 +41,8 @@ function indexIds<T extends { id: string }>(
 ): Map<string, { value: T; path: string }> {
   const index = new Map<string, { value: T; path: string }>();
   visitRecords(values, '$', report, (value, path) => {
-    if (typeof value.id !== 'string' || value.id.trim() === '') {
-      report(`${path}.id`, 'INVALID_ID', 'ID 不能为空');
+    if (typeof value.id !== 'string' || !/^[A-Z][A-Z0-9_]{0,63}$/.test(value.id)) {
+      report(`${path}.id`, 'INVALID_ID', 'ID 必须是长度不超过 64 的大写 ASCII 标识');
       return;
     }
     const previous = seen.get(value.id);
@@ -82,8 +77,8 @@ function checkInteger(value: unknown, path: string, report: Report, min: number,
 function checkDelta(value: unknown, path: string, report: Report): void {
   if (!expectRecord(value, path, report)) return;
   for (const [stat, amount] of Object.entries(value)) {
-    if (!STATS.includes(stat as SwipeStat) || !Number.isFinite(amount)) {
-      report(`${path}.${stat}`, 'INVALID_DELTA', '增减量须使用四维属性之一，且为有限数值');
+    if (!STAT_IDS.has(stat) || typeof amount !== 'number' || !Number.isSafeInteger(amount) || Math.abs(amount) > 22) {
+      report(`${path}.${stat}`, 'INVALID_DELTA', '净变化必须使用四维键及 -22..22 的整数');
     }
   }
 }
@@ -112,384 +107,558 @@ function visitRefs(
   });
 }
 
-function checkTagScale(value: unknown, path: string, report: Report, tags: IdLookup, polarity: 'Negative' | 'Positive'): value is Record<string, unknown> {
-  if (!expectRecord(value, path, report)) return false;
-  checkRef(value.tag, `${path}.tag`, report, tags, '牌标签');
+const VICTORY_ID = 'D_VICTORY_1645';
+const OPENING = 'N_A_LOUDSPEAKER_OPEN';
+const TAGS = new Set('bandit famine epidemic night_patrol craft official rumour accounting weather flood fire market travel'.split(' '));
+const BOSSES = [
+  [4, 'B_1629_LOCKDOWN', 1629, 1], [9, 'B_1633_DROUGHT_LOCUSTS', 1633, 1], [13, 'B_1636_CENTRAL_FAMINE', 1636, 2],
+  [18, 'B_1641_LUOYANG_DISPATCH', 1641, 2], [22, 'B_1642_YELLOW_RIVER', 1642, 3], [25, 'B_1643_CAPITAL_EPIDEMIC', 1643, 3],
+  [28, 'B_1644_CAPITAL_TRANSITION', 1644, 3], [30, 'B_1645_YANGZHOU_DISPATCH', 1645, 3],
+] as const;
+const HIGH_FREQUENCY = new Set(`N_GATE_SCHEDULE N_CORN_TRIAL N_GLUE_BOOT N_GLUE_CASE N_FLASH_CHICKEN N_BOWL_PORRIDGE
+  N_LEDGER_DUCK N_PUBLIC_NOTICE N_MILL_QUEUE N_DRY_WELL_QUOTA N_SHIFT_ROSTER N_MUTUAL_AID_LIST
+  N_BOWL_DEPOSIT N_FLOOD_TALLY N_BROKEN_STAMP`.split(/\s+/));
+const ARCS = {
+  glue: ['N_GLUE_BOOT', 'A_GLUE_2', 'A_GLUE_3', 'A_GLUE_4'], corn: ['N_CORN_TRIAL', 'A_CORN_2', 'A_CORN_3', 'A_CORN_4'],
+  flash: ['N_FLASH_CHICKEN', 'A_FLASH_2', 'A_FLASH_3'], duck: ['N_LEDGER_DUCK', 'A_DUCK_2', 'A_DUCK_3', 'A_DUCK_4'],
+  bowl: ['N_BOWL_PORRIDGE', 'A_BOWL_2', 'A_BOWL_3'], notice: ['N_PUBLIC_NOTICE', 'A_NOTICE_2', 'A_NOTICE_3'],
+} as const;
+const RISK_SPOTS = new Map<string, readonly [CardSide, string]>([
+  ['B_1642_YELLOW_RIVER', ['left', 'D_DROWNING']], ['N_FLASH_CHASE', ['right', 'D_BANDIT']],
+  ['N_FLASH_DITCH', ['left', 'D_MOD_FLASHLIGHT_MISSTEP']], ['N_CAMP_EPIDEMIC', ['right', 'D_EPIDEMIC']],
+  ['N_WINTER_BRIDGE', ['left', 'D_FREEZING']], ['N_INN_FIRE', ['right', 'D_FAM_END_HOUSE_FIRE']],
+  ['N_SEED_OR_SUPPER', ['left', 'D_MOD_CORN_HUNGER']], ['N_CRUMBLING_WALL', ['right', 'D_CRISIS']],
+  ['N_CORN_DRY_BANK', ['left', 'D_MOD_CORN_RUMOUR']], ['N_GLUE_BEAM', ['right', 'D_MOD_GLUE_BEAM']],
+  ['N_FLASH_CLAIMS', ['left', 'D_MOD_FLASHLIGHT_CLAIMS']], ['N_CALC_RATION_COUNT', ['right', 'D_MOD_CALCULATOR_SHORTAGE']],
+  ['N_MED_NO_DIAGNOSIS', ['left', 'D_MOD_HEALER_DELAY']], ['N_LIGHTER_OIL', ['right', 'D_MOD_OIL_DRINK']],
+  ['N_BOOK_BRIDGE', ['left', 'D_NAT_BOOK_SCROLL_BRIDGE']], ['N_BOWL_PROPERTY', ['right', 'D_NAT_BOWL_PROPERTY']],
+  ['N_SILO_DUST', ['left', 'D_SILO_DUST']], ['N_FERRY_OVERLOAD', ['right', 'D_FERRY_OVERLOAD']],
+  ['N_SNOW_PASS', ['left', 'D_SNOW_PASS']], ['N_FOUL_WATER', ['right', 'D_FOUL_WATER']],
+  ['N_MARKET_CRUSH', ['left', 'D_MARKET_CRUSH']], ['N_ROOF_SLIP', ['right', 'D_ROOF_SLIP']],
+  ['N_REED_SMOKE', ['left', 'D_REED_SMOKE']], ['N_CART_RUNAWAY', ['right', 'D_CART_RUNAWAY']],
+  ['N_SLEEPLESS_WATCH', ['left', 'D_SLEEPLESS_WATCH']], ['N_CLOSED_GATE', ['right', 'D_CLOSED_GATE']],
+  ['N_GORGE_ROCKFALL', ['left', 'D_GORGE_ROCKFALL']], ['N_SOUR_GRAIN', ['right', 'D_SOUR_GRAIN']],
+  ['A_GLUE_4', ['left', 'D_A_GLUE_PUNCHCLOCK']], ['A_CORN_4', ['right', 'D_A_CORN_CURRENCY']],
+]);
+const COMBO_GOLD = {
+  IRON_ABACUS: ['G_IRON_ABACUS_CHECK', 'G_IRON_ABACUS_REFUND'], FIELD_DOCTOR: ['G_FIELD_DOCTOR_TRIAGE', 'G_FIELD_DOCTOR_KITCHEN'],
+  MASTER_CRAFTER: ['G_MASTER_CRAFTER_LATCH', 'G_MASTER_CRAFTER_TEST'], FAMINE_SAINT: ['G_FAMINE_SAINT_PORTIONS', 'G_FAMINE_SAINT_SHIFTS'],
+  STREET_STAR: ['G_STREET_STAR_PROOF', 'G_STREET_STAR_FAQ'], BROADCAST_TEAM: ['G_A_BROADCAST_TEAM'],
+  DRIFT_KITCHEN: ['G_A_DRIFT_KITCHEN'], PAPER_TRAIL: ['G_A_PAPER_TRAIL'], BATTERY_DANCE: ['G_A_BATTERY_DANCE'],
+} as const;
+const OTHER_HISTORICAL_CARDS = `N_CORN_WATER N_CORN_RATION N_CORN_DEAL N_GLUE_CICADA N_GLUE_VASE N_FLASH_LAMP N_WELL_ROPE
+  N_FERRY_GOOSE N_ALLEY_PUDDLE N_BORROWED_STOOL N_MARKET_RUMOUR N_DISPUTED_SCALE N_UMBRELLA_STALL N_CALC_ARREARS
+  N_CALC_FERRY_TALLY N_CALC_SACKS N_BOWL_STALL N_BOWL_BAIL N_MED_APOTHECARY N_MED_INN N_MED_RETURN N_LIGHTER_WET_FIRE
+  N_LIGHTER_CAMP N_LIGHTER_WARM_ROOM N_LIGHTER_RAIN_FERRY N_BOOK_WEIGHTS N_BOOK_APPEAL N_BOOK_VOUCHERS N_PUBLIC_ACCOUNTS N_RIVER_MOORING`.split(/\s+/);
+const OTHER_TITLES = `T_WIN_SHANBEI T_WIN_CAPITAL T_WIN_JIANGNAN T_WIN_1645 T_SURVIVE_TWENTY T_HEARD_FOUR_TIMES T_STEADY_AUTHORITY
+  T_WIN_CORN T_WIN_GLUE T_WIN_FLASHLIGHT T_WIN_BOWL T_WIN_CALCULATOR T_WIN_ANTIBIOTIC T_WIN_LIGHTER T_WIN_BOOK T_A_DUCK_DAY`.split(/\s+/);
+const IDENTITIES = {
+  ID_SHANBEI_REFUGEE: ['R_SHANBEI', 'C_REFUGEE', 18, 'farmer', 56, 44, 55, 45],
+  ID_CAPITAL_SOLDIER: ['R_CAPITAL', 'C_SOLDIER', 22, 'soldier', 54, 45, 44, 57],
+  ID_JIANGNAN_GENTRY: ['R_JIANGNAN', 'C_GENTRY', 19, 'scholar', 44, 58, 47, 51],
+  ID_CAPITAL_CLERK: ['R_CAPITAL', 'C_CLERK', 20, 'clerk', 55, 43, 49, 53],
+  ID_JIANGNAN_MC: ['R_JIANGNAN', 'C_MARKET', 21, 'merchant', 47, 56, 54, 43],
+} as const;
+const RELICS = [
+  ['CARD_MODERN_CORN', 0, 'art/items/corn.png'], ['CARD_MODERN_GLUE', 0, 'art/items/glue.png'],
+  ['CARD_MODERN_FLASHLIGHT', 0, 'art/items/flashlight.png'], ['CARD_NATIVE_BOWL', 0, 'art/items/bowl.png'],
+  ['CARD_MODERN_CALCULATOR', 0, 'art/items/calculator.png'], ['CARD_MODERN_ANTIBIOTIC', 0, 'art/items/antibiotic.png'],
+  ['CARD_MODERN_LIGHTER', 0, 'art/items/lighter.png'], ['CARD_NATIVE_BOOK', 0, 'art/items/book.png'],
+  ['CARD_MODERN_TAPE_MEASURE', 0, 'vector:tape_measure'], ['CARD_MODERN_RADIO', 0, 'vector:radio'],
+  ['CARD_MODERN_RUBBER_STAMP', 35, 'vector:rubber_stamp'], ['CARD_MODERN_THERMOS', 45, 'vector:thermos'],
+  ['CARD_MODERN_CARBON_PAPER', 55, 'vector:carbon_paper'], ['CARD_MODERN_TALLY_COUNTER', 65, 'vector:tally_counter'],
+  ['CARD_MODERN_INSULATED_BAG', 75, 'vector:insulated_bag'], ['CARD_MODERN_SPARE_CELL', 90, 'vector:spare_cell'],
+  ['CARD_MODERN_FOLDING_SIGN', 105, 'vector:folding_sign'], ['CARD_MODERN_EARPLUGS', 120, 'vector:earplugs'],
+] as const;
+const TALENTS = [
+  ['TAL_A_CAP', 100, [], 'charge_cap', 1], ['TAL_A_HEADSTART', 180, ['TAL_A_CAP'], 'initial_charge', 1],
+  ['TAL_A_DRAFT_REFRESH', 120, [], 'free_draft_reroll', 1], ['TAL_A_EXTRA_SLOT', 230, ['TAL_A_DRAFT_REFRESH'], 'extra_starter_pick', 1],
+  ['TAL_A_GATE_CLERK', 140, ['TAL_A_DRAFT_REFRESH'], 'unlock_identity', 'ID_CAPITAL_CLERK'],
+  ['TAL_A_MARKET_MC', 150, ['TAL_A_GATE_CLERK'], 'unlock_identity', 'ID_JIANGNAN_MC'],
+] as const;
+
+function equalSequence(actual: unknown, expected: readonly unknown[]): boolean {
+  return Array.isArray(actual) && actual.length === expected.length && expected.every((entry, index) => actual[index] === entry);
+}
+
+function obsolete(value: object, keys: readonly string[], path: string, report: Report): void {
+  for (const key of keys) if (Object.prototype.hasOwnProperty.call(value, key)) report(`${path}.${key}`, 'OBSOLETE_FIELD', '路线 A 不支持旧字段');
+}
+
+function checkTagScale(value: unknown, path: string, report: Report, polarity: 'Negative' | 'Positive'): void {
+  if (!expectRecord(value, path, report)) return;
+  checkRef(value.tag, `${path}.tag`, report, TAGS, '牌标签');
+  checkRef(value.stat, `${path}.stat`, report, STAT_IDS, '指标');
   const field = `scale${polarity}Delta`;
   const scale = value[field];
   if (typeof scale !== 'number' || !Number.isFinite(scale) || (polarity === 'Negative' ? scale < 0 || scale > 1 : scale < 1)) {
     report(`${path}.${field}`, 'OUT_OF_RANGE', polarity === 'Negative' ? '扣点倍率须在 0..1 之间' : '加点倍率须为不小于 1 的有限数值');
   }
-  return true;
+  obsolete(value, ['bonusDelta'], path, report);
 }
+
+const STAT_IDS = new Set<string>(SWIPE_STATS);
+const MODE_IDS = new Set<string>(MEGAPHONE_MODES);
+const PORTRAIT_IDS = new Set<string>(PORTRAIT_KEYS);
+const EXPRESSION_IDS = new Set<string>(EXPRESSIONS);
+const VICTORY_AND_EDGES = [VICTORY_ID, ...SWIPE_STATS.flatMap(stat => EDGES.map(edge => `D_${stat.toUpperCase()}_${edge.toUpperCase()}`))];
+const RISK_IDS = [...RISK_SPOTS.values()].map(([, id]) => id);
+const ARC_SPECS = new Map<string, { arc: string; ids: readonly string[]; index: number }>(
+  Object.entries(ARCS).flatMap(([arc, ids]) => ids.map((id, index) => [id, { arc, ids, index }] as const)),
+);
+const COMMITMENT: Partial<Record<string, string>> = { glue: 'F_A_GLUE_SIGNED', corn: 'F_A_CORN_VOUCHER' };
+const flagFor = (arc: string, beat: number) => `F_A_${arc.toUpperCase()}_${beat}`;
+const FLAGS = new Set(['F_A_GLUE_SIGNED', 'F_A_CORN_VOUCHER', 'F_A_DUCK_DAY', 'F_A_DUCK_CLOSED',
+  ...Object.entries(ARCS).flatMap(([arc, ids]) => ids.slice(1).map((_, index) => flagFor(arc, index + 1)))]);
+const hasFlag = (condition: SwipeCondition | undefined, flag: string) => condition?.op === 'has' && condition.collection === 'flags' && condition.id === flag;
 
 export function validateReignsContent(bundle: ReignsContentBundle): ReignsValidationResult {
   const issues: ReignsValidationIssue[] = [];
   const inFile = (file: string): Report => (path, code, message) => { issues.push({ file, path, code, message }); };
+  if (!expectRecord(bundle, '$', inFile('bundle'))) return { ok: false, issues };
   const seen = new Map<string, string>();
-  const identityIssue = inFile('identities.json');
-  const relicIssue = inFile('relics.json');
-  const comboIssue = inFile('combos.json');
-  const titleIssue = inFile('titles.json');
-  const deathIssue = inFile('deaths.json');
-  const cardIssue = inFile('cards.json');
-  const manifestIssue = inFile('manifest.json');
-  const megaphoneIssue = inFile('megaphone.json');
+  const identityIssue = inFile('identities.json'), relicIssue = inFile('relics.json'), comboIssue = inFile('combos.json');
+  const titleIssue = inFile('titles.json'), deathIssue = inFile('deaths.json'), cardIssue = inFile('cards.json');
+  const manifestIssue = inFile('manifest.json'), megaphoneIssue = inFile('megaphone.json');
   const identities = indexIds(bundle.identities, 'identities.json', identityIssue, seen);
   const relics = indexIds(bundle.relics, 'relics.json', relicIssue, seen);
   const combos = indexIds(bundle.combos, 'combos.json', comboIssue, seen);
   const titles = indexIds(bundle.titles, 'titles.json', titleIssue, seen);
   const deaths = indexIds(bundle.deaths, 'deaths.json', deathIssue, seen);
   const cards = indexIds(bundle.cards, 'cards.json', cardIssue, seen);
+  const requireSet = (actual: IdLookup, ids: Iterable<string>, report: Report, label: string) => {
+    for (const id of ids) checkRef(id, '$', report, actual, label);
+  };
+  const count = (actual: number, expected: number, report: Report, label: string) => {
+    if (actual !== expected) report('$', 'INVALID_COUNT', `${label}应为 ${expected} 项，实际 ${actual} 项`);
+  };
+  count(cards.size, 110, cardIssue, '牌');
+  count(deaths.size, 39, deathIssue, '结局');
+  count(relics.size, 18, relicIssue, '奇物');
+  count(combos.size, 9, comboIssue, '羁绊');
+  count(identities.size, 5, identityIssue, '身份');
+  const goldIds = Object.values(COMBO_GOLD).flat();
+  requireSet(cards, new Set([OPENING, ...BOSSES.map(([, id]) => id), ...goldIds, ...HIGH_FREQUENCY, ...ARC_SPECS.keys(), ...RISK_SPOTS.keys(), ...OTHER_HISTORICAL_CARDS]), cardIssue, '牌');
+  requireSet(deaths, [...VICTORY_AND_EDGES, ...RISK_IDS], deathIssue, '结局');
+  requireSet(relics, RELICS.map(([id]) => id), relicIssue, '奇物');
+  requireSet(identities, Object.keys(IDENTITIES), identityIssue, '身份');
+  requireSet(titles, [...Object.keys(COMBO_GOLD).map(id => `T_COMBO_${id}`), ...OTHER_TITLES], titleIssue, '称号');
+  requireSet(combos, Object.keys(COMBO_GOLD).map(id => `COMBO_${id}`), comboIssue, '羁绊');
+  const scheduledBosses = new Set<string>(BOSSES.map(([, id]) => id));
 
-  const cardTags = new Set<string>();
-  for (const { value, path } of cards.values()) {
-    if (expectArray(value.tags, `${path}.tags`, cardIssue)) {
-      value.tags.forEach((tag, index) => {
-        checkText(tag, `${path}.tags[${index}]`, cardIssue);
-        if (typeof tag === 'string' && tag.trim()) cardTags.add(tag);
+  if (expectRecord(bundle.manifest, '$', manifestIssue)) {
+    const { manifest } = bundle;
+    if (manifest.schema_version !== 2 || manifest.content_id !== 'reigns_ming') manifestIssue('$', 'INVALID_SCHEMA_VERSION', '仅支持 reigns_ming 第 2 版内容');
+    if (typeof manifest.content_version !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(manifest.content_version)) {
+      manifestIssue('$.content_version', 'INVALID_VERSION', '内容版本必须可写入 v3 的 cv');
+    }
+    checkInteger(manifest.total_cards_target, '$.total_cards_target', manifestIssue, 30, 30);
+    if (manifest.opening_card_id !== OPENING) manifestIssue('$.opening_card_id', 'INVALID_OPENING_CARD', '首幕必须为传令筒引导');
+    if (!equalSequence(manifest.relic_draft_turns, [2, 6, 14])) manifestIssue('$.relic_draft_turns', 'INVALID_DRAFT_TURNS', '固定第 2、6、14 幕补给');
+    if (expectArray(manifest.boss_schedule, '$.boss_schedule', manifestIssue)) {
+      count(manifest.boss_schedule.length, BOSSES.length, manifestIssue, '史事档期');
+      visitRecords(manifest.boss_schedule, '$.boss_schedule', manifestIssue, (entry, path) => {
+        const expected = BOSSES.find(([, id]) => id === entry.card_id);
+        if (!expected || !equalSequence([entry.turn, entry.card_id, entry.year, entry.act], expected)
+          || expected !== BOSSES[Number(path.match(/\[(\d+)\]$/)?.[1])]) manifestIssue(path, 'INVALID_BOSS_SCHEDULE', '史事 ID、幕次、年份、章序与排列必须保留');
       });
+    }
+    const talents = indexIds(manifest.talents, 'manifest.json', manifestIssue, seen);
+    count(talents.size, TALENTS.length, manifestIssue, '改装');
+    for (const [id, cost, requires, kind, payload] of TALENTS) {
+      if (!checkRef(id, '$.talents', manifestIssue, talents, '改装')) continue;
+      const { value, path } = talents.get(id)!;
+      checkText(value.name, `${path}.name`, manifestIssue);
+      checkText(value.summary, `${path}.summary`, manifestIssue);
+      if (value.cost !== cost || !equalSequence(value.requires, requires)) manifestIssue(path, 'INVALID_TALENT_PRICE_OR_PREREQUISITE', '改装价格与前置关系固定');
+      if (!expectRecord(value.effect, `${path}.effect`, manifestIssue) || value.effect.kind !== kind
+        || (value.effect.kind === 'unlock_identity' ? value.effect.identityId : value.effect.amount) !== payload) {
+        manifestIssue(`${path}.effect`, 'INVALID_TALENT_EFFECT', '改装效果与节点不符');
+      }
     }
   }
 
-  const scheduledBosses = new Set<string>();
-  const draftTurns = new Set<number>();
-  let totalTurns = Number.MAX_SAFE_INTEGER;
-  const { manifest } = bundle;
-  if (expectRecord(manifest, '$', manifestIssue)) {
-    if (manifest.schema_version !== 1) manifestIssue('$.schema_version', 'INVALID_SCHEMA_VERSION', '仅支持 schema_version 1');
-    checkText(manifest.content_id, '$.content_id', manifestIssue);
-    checkText(manifest.content_version, '$.content_version', manifestIssue);
-    if (checkInteger(manifest.total_cards_target, '$.total_cards_target', manifestIssue, 10)) totalTurns = manifest.total_cards_target;
-    if (expectArray(manifest.relic_draft_turns, '$.relic_draft_turns', manifestIssue)) {
-      manifest.relic_draft_turns.forEach((turn, index) => {
-        const path = `$.relic_draft_turns[${index}]`;
-        if (!checkInteger(turn, path, manifestIssue, 2, totalTurns)) return;
-        if (draftTurns.has(turn)) manifestIssue(path, 'DUPLICATE_DRAFT_TURN', `回合 ${turn} 已安排词条三选一`);
-        draftTurns.add(turn);
-      });
+  const castes = new Set<string>();
+  const regions = new Set<string>(REGIONS);
+  for (const { value, path } of identities.values()) {
+    for (const key of ['name', 'title', 'intro'] as const) checkText(value[key], `${path}.${key}`, identityIssue);
+    castes.add(value.caste);
+    const spec = Object.prototype.hasOwnProperty.call(IDENTITIES, value.id) ? IDENTITIES[value.id as keyof typeof IDENTITIES] : undefined;
+    if (!spec || value.startYear !== 1628 || !equalSequence([value.region, value.caste, value.startAge, value.avatarKey], spec.slice(0, 4))) {
+      identityIssue(path, 'INVALID_IDENTITY', '身份的地区、门第、起始年岁与头像固定');
     }
-    const scheduledTurns = new Set<number>();
-    visitRecords(manifest.boss_schedule, '$.boss_schedule', manifestIssue, (entry, path) => {
-      const validTurn = checkInteger(entry.turn, `${path}.turn`, manifestIssue, 1, totalTurns);
-      if (validTurn) {
-        if (scheduledTurns.has(entry.turn)) manifestIssue(`${path}.turn`, 'DUPLICATE_BOSS_TURN', `回合 ${entry.turn} 已安排时代牌`);
-        scheduledTurns.add(entry.turn);
+    if (expectRecord(value.initialStats, `${path}.initialStats`, identityIssue)) {
+      for (const [index, stat] of SWIPE_STATS.entries()) {
+        if (value.initialStats[stat] !== spec?.[index + 4]) identityIssue(`${path}.initialStats.${stat}`, 'INVALID_IDENTITY_STAT', '开局指标不符合身份表');
       }
-      const boss = cards.get(entry.card_id)?.value;
-      if (!boss) manifestIssue(`${path}.card_id`, 'MISSING_REFERENCE', `时代牌 ${entry.card_id} 不存在`);
-      else if (boss.isBoss !== true || boss.isGolden === true) {
-        manifestIssue(`${path}.card_id`, 'INVALID_BOSS_CARD', `牌 ${entry.card_id} 须标为 Boss 且不能是金色牌`);
-      } else if (scheduledBosses.has(entry.card_id)) {
-        manifestIssue(`${path}.card_id`, 'DUPLICATE_REFERENCE', `时代牌 ${entry.card_id} 已排入时间表`);
-      } else if (validTurn) scheduledBosses.add(entry.card_id);
-      if (!ACTS.includes(entry.act) || (boss?.act !== undefined && boss.act !== entry.act)) {
-        manifestIssue(`${path}.act`, 'INVALID_BOSS_ACT', `幕数无效或与时代牌 ${entry.card_id} 不一致`);
+    }
+  }
+
+  const checkCondition = (condition: SwipeCondition, path: string, report: Report, depth = 0): void => {
+    if (!expectRecord(condition, path, report)) return;
+    if (depth > 12) { report(path, 'INVALID_CONDITION', '条件嵌套过深'); return; }
+    switch (condition.op) {
+      case 'all': case 'any':
+        if (expectArray(condition.conditions, `${path}.conditions`, report)) {
+          if (!condition.conditions.length) report(path, 'INVALID_CONDITION', '组合条件不能为空');
+          condition.conditions.forEach((child, index) => checkCondition(child, `${path}.conditions[${index}]`, report, depth + 1));
+        }
+        break;
+      case 'not': checkCondition(condition.condition, `${path}.condition`, report, depth + 1); break;
+      case 'has': {
+        const lookup = condition.collection === 'flags' ? FLAGS : condition.collection === 'relics' ? relics : condition.collection === 'combos' ? combos : null;
+        if (lookup) checkRef(condition.id, `${path}.id`, report, lookup, condition.collection);
+        else report(`${path}.collection`, 'INVALID_CONDITION', '只能检查旗、奇物或羁绊');
+        break;
+      }
+      case 'is': {
+        const lookup = condition.field === 'identity' ? identities : condition.field === 'region' ? regions : condition.field === 'caste' ? castes : null;
+        if (lookup) checkRef(condition.value, `${path}.value`, report, lookup, condition.field);
+        else report(`${path}.field`, 'INVALID_CONDITION', '只能匹配身份、地区或门第');
+        break;
+      }
+      case 'compare': {
+        const min = condition.field === 'turn' || condition.field === 'act' ? 1 : 0;
+        const max = condition.field === 'turn' ? 30 : condition.field === 'act' ? 3 : 100;
+        if (!CONDITION_NUMBERS.includes(condition.field) || !COMPARATORS.includes(condition.comparator)) report(path, 'INVALID_CONDITION', '比较指标或运算符无效');
+        if (checkInteger(condition.value, `${path}.value`, report, min, max) && ((condition.comparator === 'gt' && condition.value === max)
+          || (condition.comparator === 'lt' && condition.value === min))) report(path, 'UNREACHABLE_CONDITION', '比较条件永不成立');
+        break;
+      }
+      default: report(`${path}.op`, 'INVALID_CONDITION', '条件类型无效');
+    }
+  };
+
+  const charged = new Set<string>();
+  for (const { value, path } of relics.values()) {
+    for (const key of ['name', 'shortName', 'summary'] as const) checkText(value[key], `${path}.${key}`, relicIssue);
+    const spec = RELICS.find(([id]) => id === value.id);
+    if (!RARITIES.includes(value.rarity)) relicIssue(`${path}.rarity`, 'INVALID_RARITY', '奇物稀有度无效');
+    if (!spec || value.unlockCost !== spec[1]) relicIssue(`${path}.unlockCost`, 'INVALID_RELIC_PRICE', '默认身份池和声望价目必须保留');
+    if (value.icon !== spec?.[2]) relicIssue(`${path}.icon`, 'INVALID_RELIC_ICON', '奇物图标必须与对应位图或 vector 键匹配');
+    const h = value.passiveHooks;
+    if (h !== undefined && expectRecord(h, `${path}.passiveHooks`, relicIssue)) {
+      const at = `${path}.passiveHooks`;
+      obsolete(h, ['everyNCards', 'lowStatShield'], at, relicIssue);
+      if (h.guardTag !== undefined) checkTagScale(h.guardTag, `${at}.guardTag`, relicIssue, 'Negative');
+      if (h.boostTag !== undefined) checkTagScale(h.boostTag, `${at}.boostTag`, relicIssue, 'Positive');
+      const multiplier = h.hijackWeightMultiplier;
+      if (multiplier !== undefined && (typeof multiplier !== 'number' || !Number.isFinite(multiplier) || multiplier <= 0)) {
+        relicIssue(`${at}.hijackWeightMultiplier`, 'OUT_OF_RANGE', '劫持倍率须为正');
+      }
+      if (h.charges !== undefined && expectRecord(h.charges, `${at}.charges`, relicIssue)) {
+        const p = `${at}.charges`;
+        if (checkInteger(h.charges.max, `${p}.max`, relicIssue, 1, 2)
+          && checkInteger(h.charges.initial, `${p}.initial`, relicIssue, 1, h.charges.max)) charged.add(value.id);
+        checkText(h.charges.label, `${p}.label`, relicIssue);
+      }
+    }
+    if (value.rules === undefined) continue;
+    const ruleKinds = new Set<string>();
+    visitRecords(value.rules, `${path}.rules`, relicIssue, (rule, at) => {
+      if (ruleKinds.has(rule.kind)) relicIssue(at, 'DUPLICATE_RELIC_RULE', '同一奇物不得重复配置一种规则');
+      ruleKinds.add(rule.kind);
+      switch (rule.kind) {
+        case 'precise_preview': break;
+        case 'risk_scan': visitRefs(rule.tags, `${at}.tags`, relicIssue, TAGS, '标签'); break;
+        case 'protect_edge':
+          if (rule.stat !== 'physique' || rule.edge !== 'min' || rule.restore !== 24) relicIssue(at, 'INVALID_RELIC_PROTECTION', '护持只对应单独体魄低界，回到 24');
+          if (!charged.has(value.id)) relicIssue(at, 'INVALID_CHARGED_RELIC', '护持必须有余量');
+          break;
+        case 'lock_stat':
+          checkInteger(rule.commits, `${at}.commits`, relicIssue, 2, 2);
+          if (!charged.has(value.id)) relicIssue(at, 'INVALID_CHARGED_RELIC', '锁定必须有余量');
+          break;
+        case 'redraw_normal':
+          if (!charged.has(value.id)) relicIssue(at, 'INVALID_CHARGED_RELIC', '换牌必须有余量');
+          break;
+        case 'add_delta':
+          if (rule.when !== undefined) checkCondition(rule.when, `${at}.when`, relicIssue);
+          if (rule.tags !== undefined) visitRefs(rule.tags, `${at}.tags`, relicIssue, TAGS, '标签');
+          if (rule.every !== undefined) checkInteger(rule.every, `${at}.every`, relicIssue, 1, 30);
+          if (rule.mode !== undefined) checkRef(rule.mode, `${at}.mode`, relicIssue, MODE_IDS, '模式');
+          checkDelta(rule.delta, `${at}.delta`, relicIssue);
+          checkText(rule.toast, `${at}.toast`, relicIssue, 1, 52);
+          break;
+        case 'charge_progress':
+          visitRefs(rule.tags, `${at}.tags`, relicIssue, TAGS, '标签');
+          checkInteger(rule.amount, `${at}.amount`, relicIssue, 1, 1);
+          break;
+        case 'pickup_charge': checkInteger(rule.amount, `${at}.amount`, relicIssue, 1, 1); break;
+        default: relicIssue(at, 'INVALID_RELIC_RULE', '奇物规则类型无效');
       }
     });
   }
 
-  const castes = new Set<string>();
-  const regions = new Set<string>();
-  for (const { value, path } of identities.values()) {
-    checkText(value.name, `${path}.name`, identityIssue);
-    checkText(value.title, `${path}.title`, identityIssue);
-    checkText(value.intro, `${path}.intro`, identityIssue);
-    checkText(value.caste, `${path}.caste`, identityIssue);
-    castes.add(value.caste);
-    if (REGIONS.includes(value.region)) regions.add(value.region);
-    else identityIssue(`${path}.region`, 'INVALID_REGION', '开局地区无效');
-    if (expectRecord(value.initialStats, `${path}.initialStats`, identityIssue)) {
-      for (const stat of STATS) {
-        const amount = value.initialStats[stat];
-        if (!Number.isFinite(amount) || amount < 1 || amount > 99) {
-          identityIssue(`${path}.initialStats.${stat}`, 'OUT_OF_RANGE', '开局属性须在 1..99 之间');
-        }
-      }
-    }
-  }
-
-  const checkCondition = (condition: SwipeCondition, path: string, report: Report): void => {
-    if (!expectRecord(condition, path, report)) return;
-    switch (condition.op) {
-      case 'all':
-      case 'any':
-        if (expectArray(condition.conditions, `${path}.conditions`, report)) {
-          if (condition.conditions.length === 0) report(`${path}.conditions`, 'INVALID_CONDITION', '组合条件不能为空');
-          condition.conditions.forEach((child, index) => checkCondition(child, `${path}.conditions[${index}]`, report));
-        }
-        break;
-      case 'not':
-        checkCondition(condition.condition, `${path}.condition`, report);
-        break;
-      case 'has':
-        if (condition.collection === 'flags') checkText(condition.id, `${path}.id`, report);
-        else if (condition.collection === 'relics') checkRef(condition.id, `${path}.id`, report, relics, '词条');
-        else if (condition.collection === 'combos') checkRef(condition.id, `${path}.id`, report, combos, '羁绊');
-        else report(`${path}.collection`, 'INVALID_CONDITION', '只能检查词条、标记或羁绊');
-        break;
-      case 'is':
-        if (condition.field === 'identity') checkRef(condition.value, `${path}.value`, report, identities, '身份');
-        else if (condition.field === 'caste') checkRef(condition.value, `${path}.value`, report, castes, '门第');
-        else if (condition.field === 'region') checkRef(condition.value, `${path}.value`, report, regions, '地区');
-        else report(`${path}.field`, 'INVALID_CONDITION', '只能匹配身份、门第或地区');
-        break;
-      case 'compare':
-        if (!CONDITION_NUMBERS.includes(condition.field)) report(`${path}.field`, 'INVALID_CONDITION', '只能比较四维、幕数或回合');
-        if (!COMPARATORS.includes(condition.comparator)) report(`${path}.comparator`, 'INVALID_CONDITION', '比较方式无效');
-        if (!Number.isFinite(condition.value)) report(`${path}.value`, 'INVALID_CONDITION', '比较值须为有限数值');
-        break;
-      default:
-        report(`${path}.op`, 'INVALID_CONDITION', '条件类型无效');
-    }
-  };
-
-  const chargedRelics = new Set<string>();
-  for (const { value, path } of relics.values()) {
-    checkText(value.name, `${path}.name`, relicIssue);
-    checkText(value.icon, `${path}.icon`, relicIssue);
-    checkText(value.summary, `${path}.summary`, relicIssue);
-    if (!RARITIES.includes(value.rarity)) relicIssue(`${path}.rarity`, 'INVALID_RARITY', '词条稀有度无效');
-    checkInteger(value.unlockCost, `${path}.unlockCost`, relicIssue, 0);
-    const hooks = value.passiveHooks;
-    const hookPath = `${path}.passiveHooks`;
-    if (hooks === undefined || !expectRecord(hooks, hookPath, relicIssue)) continue;
-    if (hooks.everyNCards !== undefined && expectRecord(hooks.everyNCards, `${hookPath}.everyNCards`, relicIssue)) {
-      const periodic = `${hookPath}.everyNCards`;
-      checkInteger(hooks.everyNCards.interval, `${periodic}.interval`, relicIssue, 1);
-      checkDelta(hooks.everyNCards.delta, `${periodic}.delta`, relicIssue);
-      checkText(hooks.everyNCards.toast, `${periodic}.toast`, relicIssue);
-    }
-    if (hooks.guardTag !== undefined) checkTagScale(hooks.guardTag, `${hookPath}.guardTag`, relicIssue, cardTags, 'Negative');
-    const boost = hooks.boostTag;
-    const boostPath = `${hookPath}.boostTag`;
-    if (boost !== undefined && checkTagScale(boost, boostPath, relicIssue, cardTags, 'Positive') && boost.bonusDelta !== undefined) {
-      checkDelta(boost.bonusDelta, `${boostPath}.bonusDelta`, relicIssue);
-    }
-    const shield = hooks.lowStatShield;
-    if (shield !== undefined && expectRecord(shield, `${hookPath}.lowStatShield`, relicIssue)) {
-      const shieldPath = `${hookPath}.lowStatShield`;
-      if (!STATS.includes(shield.stat as SwipeStat)) relicIssue(`${shieldPath}.stat`, 'INVALID_STAT', '护盾须指定四维属性之一');
-      if (typeof shield.max !== 'number' || !Number.isFinite(shield.max) || shield.max < 0 || shield.max > 100) {
-        relicIssue(`${shieldPath}.max`, 'OUT_OF_RANGE', '护盾阈值须在 0..100 之间');
-      }
-      visitRefs(shield.blockTags, `${shieldPath}.blockTags`, relicIssue, cardTags, '牌标签');
-      checkDelta(shield.bonusDelta, `${shieldPath}.bonusDelta`, relicIssue);
-    }
-    const charges = hooks.charges;
-    if (charges !== undefined && expectRecord(charges, `${hookPath}.charges`, relicIssue)) {
-      const chargePath = `${hookPath}.charges`;
-      const { max } = charges;
-      const validMax = checkInteger(max, `${chargePath}.max`, relicIssue, 1);
-      const validInitial = checkInteger(charges.initial, `${chargePath}.initial`, relicIssue, 0, validMax ? max : undefined);
-      if (validMax && validInitial) chargedRelics.add(value.id);
-      checkText(charges.label, `${chargePath}.label`, relicIssue);
-    }
-    const multiplier = hooks.hijackWeightMultiplier;
-    if (multiplier !== undefined && (typeof multiplier !== 'number' || !Number.isFinite(multiplier) || multiplier <= 0)) {
-      relicIssue(`${hookPath}.hijackWeightMultiplier`, 'OUT_OF_RANGE', '劫持权重倍率须大于 0');
-    }
-  }
-
-  const goldenOwners = new Map<string, string>();
+  const goldenOwners = new Set<string>();
   for (const { value, path } of combos.values()) {
     checkText(value.name, `${path}.name`, comboIssue);
     checkText(value.summary, `${path}.summary`, comboIssue);
     const required = new Set<string>();
-    visitRefs(value.requireRelics, `${path}.requireRelics`, comboIssue, relics, '词条', id => { required.add(id); });
-    const anyRelics = value.requireAnyRelic;
-    if (anyRelics !== undefined) {
-      visitRefs(anyRelics, `${path}.requireAnyRelic`, comboIssue, relics, '词条');
-      if (Array.isArray(anyRelics) && anyRelics.length === 0) {
-        comboIssue(`${path}.requireAnyRelic`, 'EMPTY_REQUIREMENT', '任选词条列表不能为空');
-      }
+    visitRefs(value.requireRelics, `${path}.requireRelics`, comboIssue, relics, '奇物', id => { required.add(id); });
+    if (value.requireAnyRelic !== undefined) visitRefs(value.requireAnyRelic, `${path}.requireAnyRelic`, comboIssue, relics, '奇物');
+    if (value.minMegaphoneUses !== undefined) checkInteger(value.minMegaphoneUses, `${path}.minMegaphoneUses`, comboIssue, 1, 30);
+    const others = Array.isArray(value.requireAnyRelic) && value.requireAnyRelic.length > 0;
+    if (!required.size && !others) comboIssue(path, 'EMPTY_REQUIREMENT', '羁绊必须依赖奇物');
+    if (required.size + Number(others && !value.requireAnyRelic!.some(id => required.has(id))) > 4) comboIssue(path, 'UNREACHABLE_COMBO', '所需奇物超过背包上限');
+    const key = value.id.slice('COMBO_'.length) as keyof typeof COMBO_GOLD;
+    if (!Object.prototype.hasOwnProperty.call(COMBO_GOLD, key) || !equalSequence(value.injectCardIds, COMBO_GOLD[key])) {
+      comboIssue(`${path}.injectCardIds`, 'INVALID_GOLDEN_CARD', '每组金牌必须保持所属羁绊及 FIFO 顺序');
     }
-    if (value.minMegaphoneUses !== undefined) checkInteger(value.minMegaphoneUses, `${path}.minMegaphoneUses`, comboIssue, 0, totalTurns);
-    if (required.size === 0 && !anyRelics?.length && !(value.minMegaphoneUses && value.minMegaphoneUses > 0)) {
-      comboIssue(path, 'EMPTY_REQUIREMENT', '羁绊至少需要词条或大喇叭使用次数');
-    }
-    const needsExtraRelic = Array.isArray(anyRelics) && anyRelics.length > 0 && !anyRelics.some(id => required.has(id));
-    if (required.size + Number(needsExtraRelic) > draftTurns.size + 1) {
-      comboIssue(`${path}.requireRelics`, 'UNREACHABLE_COMBO', '需要的词条数超过单局能取得的数量');
-    }
-    visitRefs(value.injectCardIds, `${path}.injectCardIds`, comboIssue, cards, '金色牌', (id, refPath) => {
-      const card = cards.get(id)?.value;
-      const owner = goldenOwners.get(id);
-      if (card?.isGolden !== true || card.isBoss === true) {
-        comboIssue(refPath, 'INVALID_GOLDEN_CARD', `牌 ${id} 须标为金色牌且不能是 Boss`);
-      } else if (owner !== undefined) {
-        comboIssue(refPath, 'DUPLICATE_GOLDEN_CARD', `金色牌 ${id} 已由羁绊 ${owner} 注入`);
-      } else goldenOwners.set(id, value.id);
+    visitRefs(value.injectCardIds, `${path}.injectCardIds`, comboIssue, cards, '金卡', (id, at) => {
+      if (goldenOwners.has(id) || cards.get(id)?.value.isGolden !== true) comboIssue(at, 'INVALID_GOLDEN_CARD', '被多个羁绊引用或未标为金卡');
+      goldenOwners.add(id);
     });
-    if (Array.isArray(value.injectCardIds) && value.injectCardIds.length === 0) {
-      comboIssue(`${path}.injectCardIds`, 'EMPTY_GOLDEN_CARDS', '羁绊必须注入金色牌');
-    }
     const title = titles.get(value.titleId)?.value;
-    if (!title) comboIssue(`${path}.titleId`, 'MISSING_REFERENCE', `称号 ${value.titleId} 不存在`);
-    else if (title.category !== 'combo' || title.comboId !== value.id) {
-      comboIssue(`${path}.titleId`, 'INVALID_COMBO_TITLE', '羁绊称号须反向关联本羁绊');
+    if (value.titleId !== `T_COMBO_${key}` || title?.category !== 'combo' || title.comboId !== value.id) {
+      comboIssue(`${path}.titleId`, 'INVALID_COMBO_TITLE', '称号须反向关联本羁绊');
     }
     const effects = value.effects;
-    const effectsPath = `${path}.effects`;
-    if (effects === undefined || !expectRecord(effects, effectsPath, comboIssue)) continue;
-    if (effects.megaphoneChargeIntervalOverride !== undefined) {
-      checkInteger(effects.megaphoneChargeIntervalOverride, `${effectsPath}.megaphoneChargeIntervalOverride`, comboIssue, 1);
-    }
-    if (effects.bonusRelicCharges !== undefined && expectRecord(effects.bonusRelicCharges, `${effectsPath}.bonusRelicCharges`, comboIssue)) {
+    if (!expectRecord(effects, `${path}.effects`, comboIssue)) continue;
+    const at = `${path}.effects`;
+    if (effects.megaphoneChargeIntervalOverride !== undefined) checkInteger(effects.megaphoneChargeIntervalOverride, `${at}.megaphoneChargeIntervalOverride`, comboIssue, 5, 5);
+    if (effects.bonusRelicCharges !== undefined && expectRecord(effects.bonusRelicCharges, `${at}.bonusRelicCharges`, comboIssue)) {
       for (const [id, bonus] of Object.entries(effects.bonusRelicCharges)) {
-        const bonusPath = `${effectsPath}.bonusRelicCharges[${JSON.stringify(id)}]`;
-        if (checkRef(id, bonusPath, comboIssue, relics, '词条') && !chargedRelics.has(id)) {
-          comboIssue(bonusPath, 'INVALID_CHARGED_RELIC', `词条 ${id} 没有有效的余量配置`);
-        }
-        checkInteger(bonus, bonusPath, comboIssue, 1);
+        if (!charged.has(id) || !required.has(id)) comboIssue(`${at}.bonusRelicCharges.${id}`, 'INVALID_CHARGED_RELIC', '补余量的奇物须已装备且配置有余量');
+        checkInteger(bonus, `${at}.bonusRelicCharges.${id}`, comboIssue, 1, 2);
       }
     }
     for (const [field, polarity] of [['guardTags', 'Negative'], ['boostTags', 'Positive']] as const) {
-      const hooks = effects[field];
-      const hookPath = `${effectsPath}.${field}`;
-      if (hooks !== undefined && expectArray(hooks, hookPath, comboIssue)) {
-        hooks.forEach((hook, index) => checkTagScale(hook, `${hookPath}[${index}]`, comboIssue, cardTags, polarity));
+      if (effects[field] !== undefined && expectArray(effects[field], `${at}.${field}`, comboIssue)) {
+        effects[field]!.forEach((hook, index) => checkTagScale(hook, `${at}.${field}[${index}]`, comboIssue, polarity));
       }
     }
   }
 
   for (const { value, path } of titles.values()) {
-    checkText(value.name, `${path}.name`, titleIssue);
-    checkText(value.description, `${path}.description`, titleIssue);
-    checkText(value.hint, `${path}.hint`, titleIssue);
+    for (const key of ['name', 'description', 'hint'] as const) checkText(value[key], `${path}.${key}`, titleIssue);
     if (!TITLE_CATEGORIES.includes(value.category)) titleIssue(`${path}.category`, 'INVALID_TITLE_CATEGORY', '称号分类无效');
     if (value.category === 'combo') {
-      if (checkRef(value.comboId, `${path}.comboId`, titleIssue, combos, '羁绊') && combos.get(value.comboId)?.value.titleId !== value.id) {
-        titleIssue(`${path}.comboId`, 'INVALID_COMBO_TITLE', '羁绊须反向关联本称号');
-      }
-    } else if (value.comboId !== undefined) titleIssue(`${path}.comboId`, 'INVALID_COMBO_TITLE', '只有羁绊称号可以关联羁绊');
-    if (value.requireVictory !== undefined && typeof value.requireVictory !== 'boolean') {
-      titleIssue(`${path}.requireVictory`, 'INVALID_SHAPE', '通关要求应为布尔值');
-    }
-    if (value.category === 'victory' && value.requireVictory !== true) {
+      if (!value.comboId || combos.get(value.comboId)?.value.titleId !== value.id) titleIssue(path, 'INVALID_COMBO_TITLE', '羁绊须反向关联本称号');
+    } else if (value.comboId !== undefined) titleIssue(path, 'INVALID_COMBO_TITLE', '只有羁绊称号可关联羁绊');
+    if ((value.requireVictory !== undefined && typeof value.requireVictory !== 'boolean') || (value.category === 'victory' && value.requireVictory !== true)) {
       titleIssue(`${path}.requireVictory`, 'INVALID_TITLE_REQUIREMENT', '通关称号必须要求通关');
     }
-    if (value.minTurns !== undefined) checkInteger(value.minTurns, `${path}.minTurns`, titleIssue, 1, totalTurns);
-    if (value.minMegaphoneUses !== undefined) checkInteger(value.minMegaphoneUses, `${path}.minMegaphoneUses`, titleIssue, 1, totalTurns);
+    if (value.minTurns !== undefined) checkInteger(value.minTurns, `${path}.minTurns`, titleIssue, 1, 30);
+    if (value.minMegaphoneUses !== undefined) checkInteger(value.minMegaphoneUses, `${path}.minMegaphoneUses`, titleIssue, 1, 30);
     if (value.condition !== undefined) checkCondition(value.condition, `${path}.condition`, titleIssue);
-    else if (value.category !== 'combo' && value.requireVictory !== true && value.minTurns === undefined && value.minMegaphoneUses === undefined) {
-      titleIssue(path, 'EMPTY_REQUIREMENT', '称号须有至少一项解锁条件');
+    if (value.category !== 'combo' && value.requireVictory !== true && value.minTurns === undefined && value.minMegaphoneUses === undefined && value.condition === undefined) {
+      titleIssue(path, 'EMPTY_REQUIREMENT', '称号至少要有一个解锁条件');
     }
-  }
-
-  const cardDeathRefs = new Set<string>();
-  const checkChoice = (choice: SwipeChoice, path: string, report: Report, countCardDeath: boolean): void => {
-    if (!expectRecord(choice, path, report)) return;
-    checkText(choice.label, `${path}.label`, report, 4, 10);
-    checkText(choice.resultText, `${path}.resultText`, report, 1, 25);
-    checkDelta(choice.delta, `${path}.delta`, report);
-    if (choice.deathId !== undefined && checkRef(choice.deathId, `${path}.deathId`, report, deaths, '死因')) {
-      if (deaths.get(choice.deathId)?.value.triggerEdge !== 'card') {
-        report(`${path}.deathId`, 'INVALID_DEATH_TRIGGER', '选项只能显式触发 card 死因');
-      } else if (countCardDeath) cardDeathRefs.add(choice.deathId);
-    }
-    if (choice.injectCardIds !== undefined) {
-      visitRefs(choice.injectCardIds, `${path}.injectCardIds`, report, cards, '插入牌', (id, refPath) => {
-        const target = cards.get(id)?.value;
-        if (target?.isGolden === true) report(refPath, 'INVALID_GOLDEN_CARD', `金色牌 ${id} 只能由所属羁绊注入`);
-        else if (target?.isBoss === true) report(refPath, 'INVALID_BOSS_CARD', `时代牌 ${id} 只能由时间表发出`);
-      });
-    }
-  };
-  const checkMegaphoneChoice = (override: MegaphoneOverride, path: string, report: Report, countCardDeath = false): void => {
-    if (!expectRecord(override, path, report)) return;
-    checkText(override.line, `${path}.line`, report);
-    checkChoice(override.choice, `${path}.choice`, report, countCardDeath);
-  };
-
-  for (const { value, path } of cards.values()) {
-    checkText(value.speakerName, `${path}.speakerName`, cardIssue);
-    if (typeof value.portraitKey !== 'string' || !Object.prototype.hasOwnProperty.call(PORTRAITS, value.portraitKey)) {
-      cardIssue(`${path}.portraitKey`, 'INVALID_PORTRAIT_KEY', '立绘键不在可用名单中');
-    }
-    if (value.yearLabel !== undefined) checkText(value.yearLabel, `${path}.yearLabel`, cardIssue);
-    checkText(value.prompt, `${path}.prompt`, cardIssue, 1, 35);
-    const validAct = value.act === undefined || ACTS.includes(value.act);
-    const validRegion = value.region === undefined || regions.has(value.region);
-    const validWeight = Number.isFinite(value.weight) && value.weight > 0;
-    if (!validAct) cardIssue(`${path}.act`, 'INVALID_ACT', '牌幕数无效');
-    if (!validRegion) cardIssue(`${path}.region`, 'INVALID_REGION', '牌地区无效');
-    if (!validWeight) cardIssue(`${path}.weight`, 'OUT_OF_RANGE', '牌权重须大于 0');
-    if (value.condition !== undefined) checkCondition(value.condition, `${path}.condition`, cardIssue);
-    const validMax = value.maxPerRun === undefined || checkInteger(value.maxPerRun, `${path}.maxPerRun`, cardIssue, 1);
-    if (value.cooldownCards !== undefined) checkInteger(value.cooldownCards, `${path}.cooldownCards`, cardIssue, 0);
-    for (const field of ['isBoss', 'isGolden'] as const) {
-      if (value[field] !== undefined && typeof value[field] !== 'boolean') {
-        cardIssue(`${path}.${field}`, 'INVALID_SHAPE', '牌标记应为布尔值');
+    if (value.id === 'T_A_DUCK_DAY') {
+      const c = value.condition;
+      if (value.category !== 'milestone' || value.requireVictory !== true || c?.op !== 'all' || !Array.isArray(c.conditions)
+        || c.conditions.length !== 2 || !['F_A_DUCK_DAY', 'F_A_DUCK_CLOSED'].every(flag => c.conditions.some(child => hasFlag(child, flag)))) {
+        titleIssue(path, 'INVALID_ARC_TITLE', '鸭班称号同时要求白班、演完和通关');
       }
     }
-    const scheduled = scheduledBosses.has(value.id);
-    const injected = goldenOwners.has(value.id);
-    if (value.isBoss === true && !scheduled) cardIssue(`${path}.isBoss`, 'UNSCHEDULED_BOSS', '时代牌未排入时间表');
-    if (value.isGolden === true && !injected) cardIssue(`${path}.isGolden`, 'ORPHAN_GOLDEN_CARD', '金色牌未被羁绊注入');
-    const reachable = validWeight && validMax && validAct && validRegion
-      && (value.isBoss !== true || scheduled) && (value.isGolden !== true || injected);
-    checkChoice(value.left, `${path}.left`, cardIssue, reachable);
-    checkChoice(value.right, `${path}.right`, cardIssue, reachable);
-    if (value.hijacks !== undefined) {
-      visitRecords(value.hijacks, `${path}.hijacks`, cardIssue, (hijack, hijackPath) => {
-        const hasRelic = checkRef(hijack.relicId, `${hijackPath}.relicId`, cardIssue, relics, '词条');
-        const hasCombo = hijack.requiresComboId === undefined
-          || checkRef(hijack.requiresComboId, `${hijackPath}.requiresComboId`, cardIssue, combos, '羁绊');
-        const validSide = hijack.side === 'left' || hijack.side === 'right';
-        if (!validSide) cardIssue(`${hijackPath}.side`, 'INVALID_HIJACK_SIDE', '劫持方向须为 left 或 right');
-        let validCharge = true;
-        if (hijack.consumeCharge !== undefined && typeof hijack.consumeCharge !== 'boolean') {
-          cardIssue(`${hijackPath}.consumeCharge`, 'INVALID_SHAPE', '消耗余量的标记应为布尔值');
-          validCharge = false;
-        } else if (hijack.consumeCharge === true && hasRelic && !chargedRelics.has(hijack.relicId)) {
-          cardIssue(`${hijackPath}.consumeCharge`, 'INVALID_CHARGE_CONSUMPTION', `词条 ${hijack.relicId} 没有有效的余量配置`);
-          validCharge = false;
-        }
-        checkText(hijack.hintBanner, `${hijackPath}.hintBanner`, cardIssue);
-        checkChoice(hijack.overrideChoice, `${hijackPath}.overrideChoice`, cardIssue, reachable && hasRelic && hasCombo && validSide && validCharge);
-      });
-    }
-    if (value.megaphoneOverride !== undefined) {
-      checkMegaphoneChoice(value.megaphoneOverride, `${path}.megaphoneOverride`, cardIssue, reachable);
-    }
   }
 
-  const endpointDeaths = new Set<string>();
   for (const { value, path } of deaths.values()) {
-    checkText(value.name, `${path}.name`, deathIssue);
-    checkText(value.epitaph, `${path}.epitaph`, deathIssue);
-    if (value.triggerEdge === 'min' || value.triggerEdge === 'max') {
-      if (value.triggerStat !== undefined && STATS.includes(value.triggerStat)) {
-        const key = `${value.triggerStat}:${value.triggerEdge}`;
-        if (endpointDeaths.has(key)) deathIssue(`${path}.triggerEdge`, 'DUPLICATE_DEATH_FALLBACK', `端点 ${key} 已有死因`);
-        endpointDeaths.add(key);
-      } else deathIssue(`${path}.triggerStat`, 'INVALID_DEATH_TRIGGER', '端点死因须指定有效属性');
-    } else if (value.triggerEdge === 'card') {
-      if (!cardDeathRefs.has(value.id)) deathIssue(`${path}.id`, 'ORPHAN_DEATH', `死因 ${value.id} 未被可用牌的选项引用`);
-    } else if (value.triggerEdge !== 'victory' || value.id !== VICTORY_ID) {
-      deathIssue(`${path}.triggerEdge`, 'INVALID_DEATH_TRIGGER', '死因须为四维端点、牌面死因或唯一通关记录');
+    checkText(value.name, `${path}.name`, deathIssue, 1, 16);
+    checkText(value.epitaph, `${path}.epitaph`, deathIssue, 1, 48);
+    if (value.id === VICTORY_ID ? value.triggerEdge !== 'victory' || value.triggerStat !== undefined
+      : RISK_IDS.includes(value.id) ? value.triggerEdge !== 'card' || value.triggerStat !== undefined
+      : !SWIPE_STATS.some(stat => EDGES.some(edge => value.id === `D_${stat.toUpperCase()}_${edge.toUpperCase()}` && value.triggerStat === stat && value.triggerEdge === edge))) {
+      deathIssue(path, 'INVALID_DEATH_TRIGGER', '退场 ID 和触发条件不一致');
     }
-  }
-  for (const stat of STATS) {
-    for (const edge of EDGES) {
-      if (!endpointDeaths.has(`${stat}:${edge}`)) deathIssue('$', 'MISSING_DEATH_FALLBACK', `缺少 ${stat} 的 ${edge} 端点死因`);
-    }
-  }
-  const victory = deaths.get(VICTORY_ID);
-  if (!victory) deathIssue('$', 'MISSING_REFERENCE', `通关结局 ${VICTORY_ID} 不存在`);
-  else if (victory.value.triggerEdge !== 'victory') {
-    deathIssue(`${victory.path}.triggerEdge`, 'INVALID_DEATH_TRIGGER', `通关结局 ${VICTORY_ID} 须标为 victory`);
   }
 
-  const { megaphone } = bundle;
-  if (expectRecord(megaphone, '$', megaphoneIssue)) {
-    checkText(megaphone.name, '$.name', megaphoneIssue);
-    checkMegaphoneChoice(megaphone.defaultFallback, '$.defaultFallback', megaphoneIssue);
-    if (expectRecord(megaphone.fallbackTemplates, '$.fallbackTemplates', megaphoneIssue)) {
-      for (const [tag, override] of Object.entries(megaphone.fallbackTemplates)) {
-        checkMegaphoneChoice(override, `$.fallbackTemplates[${JSON.stringify(tag)}]`, megaphoneIssue);
+  const checkChoice = (choice: SwipeChoice, path: string, report: Report, expectedRisk?: string): boolean => {
+    if (!expectRecord(choice, path, report)) return false;
+    checkText(choice.label, `${path}.label`, report, 1, 20);
+    checkText(choice.resultText, `${path}.resultText`, report, 1, 52);
+    checkDelta(choice.delta, `${path}.delta`, report);
+    if (choice.resultExpression !== undefined) checkRef(choice.resultExpression, `${path}.resultExpression`, report, EXPRESSION_IDS, '表情');
+    if (choice.previewHint !== undefined && choice.previewHint !== 'hidden' && choice.previewHint !== 'normal') report(`${path}.previewHint`, 'INVALID_PREVIEW', '预览只可隐藏变化大小');
+    obsolete(choice, ['deathId'], path, report);
+    for (const flagField of ['addFlags', 'removeFlags'] as const) if (choice[flagField] !== undefined) visitRefs(choice[flagField], `${path}.${flagField}`, report, FLAGS, '进度旗');
+    if (choice.injectCardIds !== undefined) visitRefs(choice.injectCardIds, `${path}.injectCardIds`, report, cards, '续牌');
+    const risk = choice.risk;
+    const riskPath = `${path}.risk`;
+    if (risk === undefined) {
+      if (expectedRisk) report(riskPath, 'MISSING_RISK', `本侧须能触发 ${expectedRisk}`);
+      return true;
+    }
+    if (!expectRecord(risk, riskPath, report)) return true;
+    const foreshadow = expectedRisk === 'D_A_GLUE_PUNCHCLOCK' || expectedRisk === 'D_A_CORN_CURRENCY';
+    if (!expectedRisk || risk.deathId !== expectedRisk || deaths.get(risk.deathId)?.value.triggerEdge !== 'card') report(`${riskPath}.deathId`, 'INVALID_DEATH_TRIGGER', '卡式退场必须配置在指定的唯一一侧');
+    if (risk.kind !== (foreshadow ? 'foreshadow' : 'overreach')) report(`${riskPath}.kind`, 'INVALID_RISK_TYPE', '风险类型和触发位不符');
+    checkInteger(risk.chancePct, `${riskPath}.chancePct`, report, foreshadow ? 100 : 1, foreshadow ? 100 : 99);
+    checkCondition(risk.when, `${riskPath}.when`, report);
+    if (foreshadow && !hasFlag(risk.when, expectedRisk === 'D_A_GLUE_PUNCHCLOCK' ? 'F_A_GLUE_SIGNED' : 'F_A_CORN_VOUCHER')) {
+      report(`${riskPath}.when`, 'INVALID_ARC_COMMITMENT', '确定退场只能读取本线先前的承诺');
+    }
+    checkText(risk.warning, `${riskPath}.warning`, report, 1, 52);
+    checkText(risk.failureText, `${riskPath}.failureText`, report, 1, 52);
+    checkDelta(risk.failureDelta, `${riskPath}.failureDelta`, report);
+    if (typeof risk.failureText === 'string' && (risk.failureText.trim() === (typeof choice.resultText === 'string' && choice.resultText.trim())
+      || risk.failureText.trim() === deaths.get(risk.deathId)?.value.epitaph?.trim())) report(`${riskPath}.failureText`, 'REUSED_RESULT', '风险结果须区别于成功结果和墓志铭');
+    return true;
+  };
+  const checkMode = (override: MegaphoneOverride, path: string, report: Report): boolean => {
+    if (!expectRecord(override, path, report)) return false;
+    checkText(override.line, `${path}.line`, report, 1, 72);
+    return checkChoice(override.choice, `${path}.choice`, report);
+  };
+  const checkDistinctModes = (list: readonly MegaphoneOverride[], path: string, report: Report) => {
+    const distinctFields = [list.map(mode => mode.line), list.map(mode => mode.choice.label), list.map(mode => mode.choice.resultText),
+      list.map(mode => SWIPE_STATS.map(stat => mode.choice.delta?.[stat] ?? 0).join(','))];
+    if (distinctFields.some(entries => new Set(entries).size !== list.length)) report(path, 'REUSED_MEGAPHONE_MODE', '三种模式的按钮、喊词、结果和数值必须各自独立');
+  };
+
+  let actualBosses = 0, actualGold = 0, actualTails = 0;
+  const ordinary: SwipeCardDef[] = [];
+  const coverage = new Set<string>();
+  for (const { value: card, path } of cards.values()) {
+    const arc = ARC_SPECS.get(card.id);
+    const tail = Boolean(arc && arc.index > 0);
+    const boss = BOSSES.find(([, id]) => id === card.id);
+    const opening = card.id === OPENING;
+    const golden = goldenOwners.has(card.id);
+    actualBosses += Number(card.isBoss === true);
+    actualGold += Number(card.isGolden === true);
+    actualTails += Number(card.injectionOnly === true);
+    checkText(card.speakerName, `${path}.speakerName`, cardIssue);
+    checkText(card.prompt, `${path}.prompt`, cardIssue, 1, 72);
+    checkRef(card.portraitKey, `${path}.portraitKey`, cardIssue, PORTRAIT_IDS, '立绘');
+    visitRefs(card.tags, `${path}.tags`, cardIssue, TAGS, '标签', tag => { coverage.add(tag); });
+    if (Array.isArray(card.tags) && !card.tags.length) cardIssue(`${path}.tags`, 'EMPTY_TAGS', '至少有一个喊话标签');
+    if ((card.isBoss === true) !== scheduledBosses.has(card.id) || (card.isGolden === true) !== golden || (card.injectionOnly === true) !== tail) {
+      cardIssue(path, 'INVALID_CARD_POOL', '固定、金卡、续拍的牌池标记不符');
+    }
+    for (const field of ['isBoss', 'isGolden'] as const) if (card[field] !== undefined && typeof card[field] !== 'boolean') cardIssue(`${path}.${field}`, 'INVALID_SHAPE', '标记须为布尔值');
+    if (card.injectionOnly !== undefined && card.injectionOnly !== true) cardIssue(`${path}.injectionOnly`, 'INVALID_SHAPE', '仅续拍填写 true');
+    obsolete(card, ['megaphoneOverride'], path, cardIssue);
+    if (!Number.isFinite(card.weight) || (tail ? card.weight !== 0 : card.weight <= 0)) cardIssue(`${path}.weight`, 'OUT_OF_RANGE', '续拍权重为 0，其余牌须为正');
+    if (card.act !== undefined && !ACTS.includes(card.act)) cardIssue(`${path}.act`, 'INVALID_ACT', '牌的章序必须为 1、2 或 3');
+    if (card.region !== undefined) checkRef(card.region, `${path}.region`, cardIssue, regions, '地区');
+    if (boss && (card.act !== boss[3] || typeof card.yearLabel !== 'string' || !card.yearLabel.startsWith(`${boss[2]} · `))) {
+      cardIssue(path, 'INVALID_BOSS_SCHEDULE', 'Boss 章序和年份标签必须与固定档期匹配');
+    }
+    if ((boss || opening || golden || tail) && (card.region !== undefined || (!boss && card.act !== undefined)
+      || (!tail && card.condition !== undefined))) cardIssue(path, 'INVALID_CARD_GATE', '固定牌、金牌无资格门槛，续拍只读进度旗');
+    if (card.condition !== undefined) checkCondition(card.condition, `${path}.condition`, cardIssue);
+    if (card.maxPerRun !== undefined || arc || opening) checkInteger(card.maxPerRun, `${path}.maxPerRun`, cardIssue, 1, arc || opening ? 1 : 30);
+    if (card.cooldownCards !== undefined) checkInteger(card.cooldownCards, `${path}.cooldownCards`, cardIssue, 0, 30);
+    if (opening && (card.hijacks !== undefined || card.portraitKey !== 'soldier' || card.expression?.idle !== 'blank')) cardIssue(path, 'INVALID_OPENING_CARD', '首卡不允许介入，并使用衙役空白表情');
+    if (card.expression !== undefined && expectRecord(card.expression, `${path}.expression`, cardIssue)) {
+      checkRef(card.expression.idle, `${path}.expression.idle`, cardIssue, EXPRESSION_IDS, '表情');
+      for (const side of ['left', 'right'] as const) if (card.expression[side] !== undefined) checkRef(card.expression[side], `${path}.expression.${side}`, cardIssue, EXPRESSION_IDS, '表情');
+      if (card.expression.megaphone !== undefined && expectRecord(card.expression.megaphone, `${path}.expression.megaphone`, cardIssue)) {
+        for (const [mode, expression] of Object.entries(card.expression.megaphone)) {
+          checkRef(mode, `${path}.expression.megaphone`, cardIssue, MODE_IDS, '模式');
+          checkRef(expression, `${path}.expression.megaphone.${mode}`, cardIssue, EXPRESSION_IDS, '表情');
+        }
       }
+    }
+    if (arc ? !card.arc || card.arc.id !== arc.arc || card.arc.beat !== arc.index + 1 || card.arc.length !== arc.ids.length
+      || (tail && !hasFlag(card.condition, flagFor(arc.arc, arc.index))) : card.arc !== undefined) cardIssue(`${path}.arc`, 'INVALID_ARC', '短剧 ID、拍序、长度和上拍旗必须对应固定链');
+
+    const choices: Array<{ side: string; choice: SwipeChoice; at: string }> = [];
+    const place = RISK_SPOTS.get(card.id);
+    for (const side of ['left', 'right'] as const) {
+      const at = `${path}.${side}`;
+      if (checkChoice(card[side], at, cardIssue, place?.[0] === side ? place[1] : undefined)) choices.push({ side, choice: card[side], at });
+    }
+    if (card.hijacks !== undefined) visitRecords(card.hijacks, `${path}.hijacks`, cardIssue, (hijack, at) => {
+      checkRef(hijack.relicId, `${at}.relicId`, cardIssue, relics, '奇物');
+      if (hijack.requiresComboId !== undefined) checkRef(hijack.requiresComboId, `${at}.requiresComboId`, cardIssue, combos, '羁绊');
+      if (hijack.side !== 'left' && hijack.side !== 'right') cardIssue(`${at}.side`, 'INVALID_HIJACK_SIDE', '介入只替换左或右');
+      obsolete(hijack, ['consumeCharge'], at, cardIssue);
+      checkText(hijack.hintBanner, `${at}.hintBanner`, cardIssue, 1, 52);
+      if (checkChoice(hijack.overrideChoice, `${at}.overrideChoice`, cardIssue)) choices.push({ side: 'hijack', choice: hijack.overrideChoice, at: `${at}.overrideChoice` });
+    });
+    const overrides: MegaphoneOverride[] = [];
+    if (card.megaphoneOverrides !== undefined && expectRecord(card.megaphoneOverrides, `${path}.megaphoneOverrides`, cardIssue)) {
+      for (const [mode, override] of Object.entries(card.megaphoneOverrides)) {
+        const at = `${path}.megaphoneOverrides.${mode}`;
+        checkRef(mode, at, cardIssue, MODE_IDS, '模式');
+        if (checkMode(override, at, cardIssue)) { overrides.push(override); choices.push({ side: mode, choice: override.choice, at: `${at}.choice` }); }
+      }
+    }
+    if ((opening || boss || arc || HIGH_FREQUENCY.has(card.id) || (!golden && !tail && card.weight >= 1.15))
+      && !MEGAPHONE_MODES.every(mode => Object.prototype.hasOwnProperty.call(card.megaphoneOverrides ?? {}, mode))) {
+      cardIssue(`${path}.megaphoneOverrides`, 'MISSING_MEGAPHONE_MODE', '引导、Boss、短剧和高频牌必须显式配置三种喊话');
+    }
+    checkDistinctModes(overrides, `${path}.megaphoneOverrides`, cardIssue);
+    for (const { side, choice, at } of choices) {
+      const add: string[] = [], remove: string[] = [], inject: string[] = [];
+      if (arc) {
+        const { arc: id, index, ids } = arc;
+        const commit = COMMITMENT[id];
+        if (index > 0) remove.push(flagFor(id, index));
+        if (index + 1 < ids.length) {
+          add.push(flagFor(id, index + 1));
+          inject.push(ids[index + 1]);
+          if (commit && index === 0 && side === 'right') add.push(commit);
+          if (id === 'duck' && index === 1 && side === 'left') add.push('F_A_DUCK_DAY');
+        } else {
+          if (commit) remove.push(commit);
+          if (id === 'duck') add.push('F_A_DUCK_CLOSED');
+        }
+      }
+      if (!equalSequence(choice.addFlags ?? [], add) || !equalSequence(choice.removeFlags ?? [], remove) || !equalSequence(choice.injectCardIds ?? [], inject)) {
+        cardIssue(at, 'INVALID_ARC_SUCCESSOR', '成功分支只能按拍推进，末拍清除本线进度及临时承诺');
+      }
+      if (!opening && !boss && !golden && !tail && (side === 'left' || side === 'right')) {
+        const vector = SWIPE_STATS.map(stat => choice.delta?.[stat] ?? 0);
+        if (!vector.some(n => n < 0) || !vector.some(n => n > 0) || vector.filter(n => Math.abs(n) >= 20).length > 1) {
+          cardIssue(`${at}.delta`, 'INVALID_ORDINARY_TRADEOFF', '普通选项须有收益和代价，最多一维绝对变化不小于 20');
+        }
+      }
+    }
+    if (!boss && !opening && !golden && !tail) ordinary.push(card);
+  }
+  count(actualBosses, 8, cardIssue, 'Boss');
+  count(actualGold, 14, cardIssue, '金卡');
+  count(actualTails, 15, cardIssue, '注入续拍');
+  requireSet(coverage, TAGS, cardIssue, '被使用的标签');
+  for (const act of ACTS) for (const region of REGIONS) for (const stat of SWIPE_STATS) {
+    const available = ordinary.filter(card => (card.act === undefined || card.act === act) && (card.region === undefined || card.region === region)
+      && card.condition === undefined);
+    const values = available.flatMap(({ left, right }) => [left?.delta?.[stat] ?? 0, right?.delta?.[stat] ?? 0]);
+    if (values.filter(n => n >= 10).length < 4 || values.filter(n => n <= -10).length < 4) {
+      cardIssue('$', 'UNBALANCED_POOL', `${act}/${region} 的 ${stat} 缺可选的正反向大幅分支`);
+    }
+  }
+
+  if (expectRecord(bundle.megaphone, '$', megaphoneIssue)) {
+    const config = bundle.megaphone;
+    checkText(config.name, '$.name', megaphoneIssue);
+    checkInteger(config.initialCharge, '$.initialCharge', megaphoneIssue, 1, 1);
+    checkInteger(config.maxCharge, '$.maxCharge', megaphoneIssue, 2, 2);
+    checkInteger(config.chargeIntervalCards, '$.chargeIntervalCards', megaphoneIssue, 6, 6);
+    obsolete(config, ['crisisLowThreshold', 'crisisHighThreshold', 'defaultFallback', 'fallbackTemplates'], '$', megaphoneIssue);
+    if (expectRecord(config.modes, '$.modes', megaphoneIssue)) {
+      for (const key of Object.keys(config.modes)) checkRef(key, '$.modes', megaphoneIssue, MODE_IDS, '模式');
+      const byTag = new Map<string, MegaphoneOverride[]>();
+      const collect = (tag: string, override: MegaphoneOverride, path: string) => {
+        if (!checkMode(override, path, megaphoneIssue)) return;
+        if (override.choice.injectCardIds !== undefined || override.choice.addFlags !== undefined || override.choice.removeFlags !== undefined) {
+          megaphoneIssue(path, 'INVALID_TEMPLATE_STATE', '通用喊话模板不得改旗或入队');
+        }
+        const previous = byTag.get(tag) ?? [];
+        previous.push(override);
+        byTag.set(tag, previous);
+      };
+      for (const key of MEGAPHONE_MODES) {
+        const mode = config.modes[key];
+        const at = `$.modes.${key}`;
+        if (!expectRecord(mode, at, megaphoneIssue)) continue;
+        checkText(mode.name, `${at}.name`, megaphoneIssue);
+        checkText(mode.description, `${at}.description`, megaphoneIssue);
+        collect('defaultFallback', mode.defaultFallback, `${at}.defaultFallback`);
+        if (expectRecord(mode.fallbackTemplates, `${at}.fallbackTemplates`, megaphoneIssue)) {
+          const tags = new Set(Object.keys(mode.fallbackTemplates));
+          for (const tag of TAGS) if (!tags.has(tag)) megaphoneIssue(`${at}.fallbackTemplates.${tag}`, 'MISSING_MEGAPHONE_TEMPLATE', '缺少该标签的专属喊话');
+          for (const [tag, template] of Object.entries(mode.fallbackTemplates)) {
+            checkRef(tag, `${at}.fallbackTemplates.${tag}`, megaphoneIssue, TAGS, '标签');
+            collect(tag, template, `${at}.fallbackTemplates.${tag}`);
+          }
+        }
+      }
+      for (const [tag, list] of byTag) checkDistinctModes(list, `$.modes.${tag}`, megaphoneIssue);
     }
   }
   return { ok: issues.length === 0, issues };

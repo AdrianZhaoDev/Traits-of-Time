@@ -1,52 +1,198 @@
 [
   {
     "id": "COMBO_IRON_ABACUS",
-    "name": "算盘鬼见愁",
-    "summary": "秤上有数，账上也有数。查账牌的加点再乘1.25，接着去粮仓对两本账。",
-    "requireRelics": ["CARD_MODERN_CALCULATOR", "CARD_NATIVE_BOOK"],
-    "injectCardIds": ["G_IRON_ABACUS_CHECK", "G_IRON_ABACUS_REFUND"],
+    "name": "两本账一张嘴",
+    "summary": "查账牌的正向银粮×1.20。算重复的好算，退重复的可不归算盘管。",
+    "requireRelics": [
+      "CARD_MODERN_CALCULATOR",
+      "CARD_NATIVE_BOOK"
+    ],
+    "injectCardIds": [
+      "G_IRON_ABACUS_CHECK",
+      "G_IRON_ABACUS_REFUND"
+    ],
     "titleId": "T_COMBO_IRON_ABACUS",
-    "effects": { "boostTags": [{ "tag": "accounting", "scalePositiveDelta": 1.25 }] }
+    "effects": {
+      "boostTags": [
+        {
+          "tag": "accounting",
+          "stat": "silver",
+          "scalePositiveDelta": 1.2
+        }
+      ]
+    }
   },
   {
     "id": "COMBO_FIELD_DOCTOR",
-    "name": "战地华佗",
-    "summary": "腾院看诊，再给病人送热饭。多备1份药片，疫病牌不再扣点，但危险选择依然可能出事。",
-    "requireRelics": ["CARD_MODERN_ANTIBIOTIC", "CARD_MODERN_LIGHTER"],
-    "injectCardIds": ["G_FIELD_DOCTOR_TRIAGE", "G_FIELD_DOCTOR_KITCHEN"],
+    "name": "热饭跑腿队",
+    "summary": "打火机补一格燃料，疫病牌体魄扣点×0.80。候诊归郎中，叫饭归你。",
+    "requireRelics": [
+      "CARD_MODERN_ANTIBIOTIC",
+      "CARD_MODERN_LIGHTER"
+    ],
+    "injectCardIds": [
+      "G_FIELD_DOCTOR_TRIAGE",
+      "G_FIELD_DOCTOR_KITCHEN"
+    ],
     "titleId": "T_COMBO_FIELD_DOCTOR",
     "effects": {
-      "bonusRelicCharges": { "CARD_MODERN_ANTIBIOTIC": 1 },
-      "guardTags": [{ "tag": "epidemic", "scaleNegativeDelta": 0 }]
+      "bonusRelicCharges": {
+        "CARD_MODERN_LIGHTER": 1
+      },
+      "guardTags": [
+        {
+          "tag": "epidemic",
+          "stat": "physique",
+          "scaleNegativeDelta": 0.8
+        }
+      ]
     }
   },
   {
     "id": "COMBO_MASTER_CRAFTER",
-    "name": "百工巧匠",
-    "summary": "一人照亮，一人动手。工艺牌的扣点再乘0.25，接着帮木匠连夜修城门。",
-    "requireRelics": ["CARD_MODERN_GLUE", "CARD_MODERN_FLASHLIGHT"],
-    "injectCardIds": ["G_MASTER_CRAFTER_LATCH", "G_MASTER_CRAFTER_TEST"],
+    "name": "胶缝验收组",
+    "summary": "工艺牌体魄扣点×0.80。看得清胶缝，验收员就什么都敢往验收单上加。",
+    "requireRelics": [
+      "CARD_MODERN_GLUE",
+      "CARD_MODERN_FLASHLIGHT"
+    ],
+    "injectCardIds": [
+      "G_MASTER_CRAFTER_LATCH",
+      "G_MASTER_CRAFTER_TEST"
+    ],
     "titleId": "T_COMBO_MASTER_CRAFTER",
-    "effects": { "guardTags": [{ "tag": "craft", "scaleNegativeDelta": 0.25 }] }
+    "effects": {
+      "guardTags": [
+        {
+          "tag": "craft",
+          "stat": "physique",
+          "scaleNegativeDelta": 0.8
+        }
+      ]
+    }
   },
   {
     "id": "COMBO_FAMINE_SAINT",
-    "name": "荒年大善人",
-    "summary": "用破碗量粮，按人头熬粥。饥荒牌的扣点再乘0.25，街坊请你帮着开粥棚。",
-    "requireRelics": ["CARD_MODERN_CORN", "CARD_NATIVE_BOWL"],
-    "injectCardIds": ["G_FAMINE_SAINT_PORTIONS", "G_FAMINE_SAINT_SHIFTS"],
+    "name": "破碗爆米花",
+    "summary": "饥荒牌银粮扣点×0.80。玉米能分锅，缺角碗只此一只。",
+    "requireRelics": [
+      "CARD_MODERN_CORN",
+      "CARD_NATIVE_BOWL"
+    ],
+    "injectCardIds": [
+      "G_FAMINE_SAINT_PORTIONS",
+      "G_FAMINE_SAINT_SHIFTS"
+    ],
     "titleId": "T_COMBO_FAMINE_SAINT",
-    "effects": { "guardTags": [{ "tag": "famine", "scaleNegativeDelta": 0.25 }] }
+    "effects": {
+      "guardTags": [
+        {
+          "tag": "famine",
+          "stat": "silver",
+          "scaleNegativeDelta": 0.8
+        }
+      ]
+    }
   },
   {
     "id": "COMBO_STREET_STAR",
-    "name": "街头顶流",
-    "summary": "拿破碗或计算器，再喊一回喇叭。此后每4张牌就能充1格电，街坊等你上台讲清传言。",
+    "name": "全街听你说",
+    "summary": "攒满5格进度就回1格电。米铺没关，掌柜请你顺便答疑。",
     "requireRelics": [],
-    "requireAnyRelic": ["CARD_NATIVE_BOWL", "CARD_MODERN_CALCULATOR"],
-    "minMegaphoneUses": 1,
-    "injectCardIds": ["G_STREET_STAR_PROOF", "G_STREET_STAR_FAQ"],
+    "injectCardIds": [
+      "G_STREET_STAR_PROOF",
+      "G_STREET_STAR_FAQ"
+    ],
     "titleId": "T_COMBO_STREET_STAR",
-    "effects": { "megaphoneChargeIntervalOverride": 4 }
+    "effects": {
+      "megaphoneChargeIntervalOverride": 5
+    },
+    "requireAnyRelic": [
+      "CARD_NATIVE_BOWL",
+      "CARD_MODERN_CALCULATOR"
+    ],
+    "minMegaphoneUses": 1
+  },
+  {
+    "id": "COMBO_BROADCAST_TEAM",
+    "name": "精准到一寸",
+    "summary": "官府牌的正向官威×1.12。告示上连字距都有批文。",
+    "requireRelics": [
+      "CARD_MODERN_RADIO",
+      "CARD_MODERN_TAPE_MEASURE"
+    ],
+    "injectCardIds": [
+      "G_A_BROADCAST_TEAM"
+    ],
+    "titleId": "T_COMBO_BROADCAST_TEAM",
+    "effects": {
+      "boostTags": [
+        {
+          "tag": "official",
+          "stat": "authority",
+          "scalePositiveDelta": 1.12
+        }
+      ]
+    }
+  },
+  {
+    "id": "COMBO_DRIFT_KITCHEN",
+    "name": "暖壶不送冷饭",
+    "summary": "风雨牌体魄扣点×0.80。冷菜和热汤都到齐了，厨子等你验收。",
+    "requireRelics": [
+      "CARD_MODERN_THERMOS",
+      "CARD_MODERN_INSULATED_BAG"
+    ],
+    "injectCardIds": [
+      "G_A_DRIFT_KITCHEN"
+    ],
+    "titleId": "T_COMBO_DRIFT_KITCHEN",
+    "effects": {
+      "guardTags": [
+        {
+          "tag": "weather",
+          "stat": "physique",
+          "scaleNegativeDelta": 0.8
+        }
+      ]
+    }
+  },
+  {
+    "id": "COMBO_PAPER_TRAIL",
+    "name": "人情留副本",
+    "summary": "查账牌人脉扣点×0.80。一张回执，现在三家都有正本。",
+    "requireRelics": [
+      "CARD_MODERN_RUBBER_STAMP",
+      "CARD_MODERN_CARBON_PAPER"
+    ],
+    "injectCardIds": [
+      "G_A_PAPER_TRAIL"
+    ],
+    "titleId": "T_COMBO_PAPER_TRAIL",
+    "effects": {
+      "guardTags": [
+        {
+          "tag": "accounting",
+          "stat": "network",
+          "scaleNegativeDelta": 0.8
+        }
+      ]
+    }
+  },
+  {
+    "id": "COMBO_BATTERY_DANCE",
+    "name": "领拍不入群",
+    "summary": "攒满5格进度就回1格电，与其他羁绊不叠减。你已经带完两段，后排还在等开场。",
+    "requireRelics": [
+      "CARD_MODERN_SPARE_CELL",
+      "CARD_MODERN_EARPLUGS"
+    ],
+    "injectCardIds": [
+      "G_A_BATTERY_DANCE"
+    ],
+    "titleId": "T_COMBO_BATTERY_DANCE",
+    "effects": {
+      "megaphoneChargeIntervalOverride": 5
+    }
   }
 ]

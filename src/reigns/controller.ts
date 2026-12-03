@@ -77,7 +77,8 @@ export class SwipeController implements SwipeControllerPort {
     this.state = {
       screen: 'home', overlay: null, saveStatus: saved.status, readOnlyReason,
       notice: readOnlyReason ?? this.account.warning ?? (incoming && !valid ? '这条挑战已过期或身份不可用，未更改本机存档。' : SAVE_NOTICE[saved.status]),
-      busy: false, canShare: Boolean(social?.canShare), rewardReady: Boolean(social?.rewardReady), pendingChallenge: valid ? incoming : null,
+      busy: false, canShare: Boolean(social?.canShare), rewardReady: Boolean(social?.rewardReady),
+      rewardConfigured: Boolean(social?.rewardConfigured), pendingChallenge: valid ? incoming : null,
       run: restored.run, legacyEnding: saved.legacyEnding, identity: null, activeCard: null, feedback: null, endingReport: null,
       draft: null, talents: this.talents(content, readOnlyReason), rewardOffers: [], selectedRelicDetailId: null, codex: this.account.codex, content,
     };
@@ -207,7 +208,9 @@ export class SwipeController implements SwipeControllerPort {
     } else {
       const id = requestId(surface.request);
       const offer = rewardOffers.find(entry => requestId(entry.request) === id);
-      if (!offer || offer.status === 'claimed' || this.shown.has(id)) return;
+      if (!offer || offer.status === 'claimed') return;
+      if (offer.status === 'no_inventory') this.social.ensureRewardPreloaded?.();
+      if (this.shown.has(id)) return;
       this.shown.add(id);
       this.report('reigns_reward_offer', { ...rewardFields(offer.request), status: offer.status });
     }

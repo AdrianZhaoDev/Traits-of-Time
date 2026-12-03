@@ -1589,6 +1589,14 @@ export class ReignsArtRegistry {
     }
   }
 
+  /** Release cached offscreen portraits on low-memory warnings; they regenerate lazily. */
+  trimMemory(): void {
+    for (const canvas of this.portraits.values()) {
+      canvas.width = canvas.height = 0;
+    }
+    this.portraits.clear();
+  }
+
   dispose(): void {
     this.disposed = true;
     for (const canvas of this.portraits.values()) {
@@ -1788,7 +1796,8 @@ export function drawActiveSwipeCard(
     ctx.globalAlpha = alpha;
     const stampW = cardW - pad * 2;
     const stampH = caution ? px(66) : px(46);
-    const stampY = headerBottom + px(4);
+    // Anchor preview stamp below the portrait area so comic facial expressions stay visible.
+    const stampY = Math.max(headerBottom + portraitAreaH - px(4), cardH - pad - stampH);
     ctx.fillStyle = caution?.danger ? ink.accent : isHijackedSide ? ink.sun : ink.text;
     ctx.strokeStyle = caution?.danger ? ink.sun : isHijackedSide ? ink.accent : ink.sun;
     ctx.lineWidth = px(2);

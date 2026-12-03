@@ -163,14 +163,14 @@ test('八类边界与同时触边：先按越界距离，再按体魄、银粮�
 test('风险读取结算前状态；未武装、1%/99% 掷点、100% 不掷点各自独立', () => {
   const content = riskContent();
   const card = content.cards.find(card => card.id === wall);
-  const run = { ...startCard(content), relics: [], stats: { ...mid, authority: 68 } };
+  const run = { ...startCard(content), relics: [], stats: { ...mid, authority: 62 } };
   card.right.delta = { authority: 3 };
   const risk = card.right.risk;
   risk.failureDelta = { silver: -7 };
   assert.equal(Engine.projectChoice(run, right, content).scriptedDeathPct, 0);
   const unarmed = settle(run, right, content);
   assert.deepEqual(unarmed.riskPrng, run.riskPrng);
-  assert.equal(unarmed.stats.authority, 71);
+  assert.equal(unarmed.stats.authority, 65);
 
   // 固定寻找两个可复现的 RNG 状态，分别落在区间端点 0 与 99。
   const states = new Map();

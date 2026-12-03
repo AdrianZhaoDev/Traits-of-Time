@@ -34,6 +34,40 @@ function wrapText(ctx: CanvasRenderingContext2D, text: string, width: number, ma
   return lines;
 }
 
+function truncateWrapped(ctx: CanvasRenderingContext2D, text: string, width: number, maxLines: number): string[] {
+  const lines: string[] = [];
+  let line = '';
+  const chars = [...text];
+  for (let index = 0; index < chars.length; index++) {
+    const ch = chars[index]!;
+    if (ch === '\n') {
+      if (lines.length + 1 >= maxLines) {
+        let trimmed = line;
+        while (trimmed.length > 0 && ctx.measureText(`${trimmed}…`).width > width) trimmed = trimmed.slice(0, -1);
+        lines.push(`${trimmed}…`);
+        return lines;
+      }
+      lines.push(line);
+      line = '';
+      continue;
+    }
+    if (line !== '' && ctx.measureText(line + ch).width > width) {
+      if (lines.length + 1 >= maxLines) {
+        let trimmed = line;
+        while (trimmed.length > 0 && ctx.measureText(`${trimmed}…`).width > width) trimmed = trimmed.slice(0, -1);
+        lines.push(`${trimmed}…`);
+        return lines;
+      }
+      lines.push(line);
+      line = ch;
+    } else {
+      line += ch;
+    }
+  }
+  lines.push(line);
+  return lines;
+}
+
 function fitWrapped(
   ctx: CanvasRenderingContext2D,
   text: string,
@@ -54,8 +88,11 @@ function fitWrapped(
     const lines = wrapText(ctx, normalized, width, allowedLines);
     if (lines) return { lines, size, step };
   }
-  // Fail explicitly rather than silently clipping or shrinking text below readable thresholds.
-  throw new Error(`号外文字超出可读排版范围：${normalized}`);
+  // Safe fallback for unexpectedly wide device system fonts so sharing never crashes on mobile.
+  const step = Math.ceil(minSize * 1.24);
+  const allowedLines = Math.max(1, Math.min(maxLines, Math.floor(height / step)));
+  ctx.font = `${weight} ${minSize}px ${family}`;
+  return { lines: truncateWrapped(ctx, normalized, width, allowedLines), size: minSize, step };
 }
 
 function drawFittedText(

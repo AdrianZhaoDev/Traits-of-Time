@@ -4,6 +4,7 @@ import { createRequire, registerHooks } from 'node:module';
 import test from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { createContext, runInContext } from 'node:vm';
+import { createPlatform } from '../src/platform.ts';
 import { ReignsArtRegistry } from '../src/reigns/art.ts';
 import { SwipeEngine } from '../src/reigns/engine.ts';
 import { drawReignsReportCard } from '../src/reigns/share.ts';
@@ -324,6 +325,8 @@ test('Web 键盘与鼠标共用当前牌键；减少动态不提前跳过结果�
   for (let i = 0; i < 8; i++) ui.frame(100);
   assert.ok(controller.snapshot.feedback);
   ui.frame(40);
+  assert.ok(controller.snapshot.feedback, '结果弹层等待玩家手动确认，不自动强关');
+  assert.equal(ui.key('Enter'), true);
   assert.equal(controller.snapshot.feedback, null);
   assert.equal(controller.snapshot.run.turn, 3);
 });
@@ -588,22 +591,27 @@ function readWechatArtifact(path) {
   }
 }
 
-test('微信构建：应用包不含 Object.hasOwn，入口加载前已注入两项兼容兜底', async (t) => {
-  const runtime = readWechatArtifact('runtime/application.js');
+test('微信构建：主包 application.js 不含 Object.hasOwn，无跨分包 require 且剔除冗余素材', async (t) => {
+  const runtime = readWechatArtifact('application.js');
   const bootstrap = readWechatArtifact('game.js');
-  if (runtime === null || bootstrap === null) {
+  const gameJson = readWechatArtifact('game.json');
+  if (runtime === null || bootstrap === null || gameJson === null) {
     t.skip('微信产物未生成；请先运行 npm run build:wechat');
     return;
   }
   const hasOwnCalls = runtime.match(/\bObject\s*(?:\.\s*hasOwn\b|\[\s*['"]hasOwn['"]\s*\])/g) ?? [];
   assert.equal(hasOwnCalls.length, 0, '微信 application.js 不得依赖 Object.hasOwn');
+  const parsedGameJson = JSON.parse(gameJson);
+  assert.equal(parsedGameJson.subpackages.some((entry) => entry.name === 'runtime'), false, 'runtime 应归入主包而非分包');
+  assert.equal(readWechatArtifact('media/fx/data.json'), null, '已内联的 fx/data.json 不应重复打包');
+  assert.equal(readWechatArtifact('media/fx/FX_MING_CANDLE.png'), null, '未使用的 FX_MING_CANDLE.png 不应打包');
   let starts = 0;
   const errors = [];
   const realm = createContext({
     console: { error: (...args) => { errors.push(args); } },
     wx: { showLoading: noop, hideLoading: noop, showModal: noop, loadSubpackage: ({ success }) => success() },
     require(path) {
-      assert.equal(path, './runtime/application.js');
+      assert.equal(path, './application.js');
       assert.equal(runInContext('Object.hasOwn({ own: 1 }, "own") && !Object.hasOwn({}, "toString")', realm), true);
       assert.equal(runInContext(`(() => {
         const original = { stats: [41] };
@@ -687,4 +695,127 @@ test('Web 键盘长按：自动重复事件不会穿透确认反馈、连关多�
   assert.equal(controller.snapshot.overlay, 'codex', '长按 Escape 不得关闭弹窗');
   assert.equal(ui.key('Escape'), true);
   assert.equal(controller.snapshot.overlay, null);
+});
+
+test('微信胶囊避让：createPlatform 自动将 safeTop 抬升至胶囊底边之下', (t) => {
+  const restore = installGlobals(null, {
+    wx: {
+      createCanvas: () => canvasHost(390, 844),
+      createImage: () => ({}),
+      getWindowInfo: () => ({ windowWidth: 390, windowHeight: 844, pixelRatio: 3, safeArea: { top: 47, bottom: 810 } }),
+      getSystemInfoSync: () => ({ windowWidth: 390, windowHeight: 844, pixelRatio: 3, safeArea: { top: 47, bottom: 810 } }),
+      getMenuButtonBoundingClientRect: () => ({ top: 51, bottom: 83, left: 296, right: 383, width: 87, height: 32 }),
+      getStorageSync: () => '',
+      setStorageSync: noop,
+      onWindowResize: noop,
+      onShow: noop,
+      onHide: noop,
+    },
+  });
+  t.after(restore);
+  const platform = createPlatform();
+  const viewport = platform.getViewport();
+  assert.equal(viewport.safeTop, 89);
+  assert.equal(viewport.safeBottom, 34);
+});
+
+test('微信原生触摸标准化：仅有 clientX/clientY（缺 pageX/pageY）仍可正常点击按钮', (t) => {
+  const ui = mount(t, { kind: 'wechat', stock: false });
+  const captured = new Map();
+  const storage = memoryStorage();
+  const surface = canvasHost(390, 844);
+  const platform = {
+    kind: 'wechat',
+    canvas: surface,
+    context: surface.getContext('2d'),
+    storage,
+    getViewport: () => ({ width: 390, height: 844, pixelRatio: 2, safeTop: 0, safeBottom: 0 }),
+    createCanvas: () => canvasHost(390, 844),
+    createImage: () => ({ set src(v) { this.onload?.(); } }),
+    asset: p => p,
+    onResize: () => noop,
+    onVisibility: () => noop,
+  };
+  for (const phase of ['Start', 'Move', 'End', 'Cancel']) {
+    globalThis.wx[`onTouch${phase}`] = (cb) => captured.set(phase, cb);
+    globalThis.wx[`offTouch${phase}`] = () => captured.delete(phase);
+  }
+  const social = createReignsSocialPlatform(platform, 1000, { adUnitId: '' });
+  const { controller } = newGame({ storage, social });
+  const renderer = new SwipeRenderer(platform, controller);
+  try {
+    ui.frame();
+    const btn = renderer.baseLayout.getElementById('homePrimary');
+    const box = renderer.baseLayout.getElementViewportRect(btn);
+    const bx = (box.left + box.right) / 2;
+    const by = (box.top + box.bottom) / 2;
+    captured.get('Start')({ changedTouches: [{ identifier: 7, clientX: bx, clientY: by }], touches: [{ identifier: 7, clientX: bx, clientY: by }] });
+    captured.get('End')({ changedTouches: [{ identifier: 7, clientX: bx, clientY: by }], touches: [] });
+    assert.equal(controller.snapshot.screen, 'game', '缺少 pageX/pageY 的微信触摸也必须能点击开局');
+  } finally {
+    renderer.dispose();
+    controller.dispose();
+    social.dispose();
+  }
+});
+
+test('结果弹层不强制 850ms 自动关闭，且首页展示健康游戏忠告与适龄提示；未配广告不显示暂无视频文案', (t) => {
+  const ui = mount(t, { kind: 'wechat', stock: false });
+  ui.frame();
+  const homeText = ui.renderer.baseLayout.getElementById('root');
+  assert.ok(homeText);
+  assert.ok(ui.renderer.baseLayout.getElementById('homeAgeNoticeBtn'), '首页应展示 CADPA 适龄提示入口');
+  // 展开适龄说明
+  ui.tap('homeAgeNoticeBtn');
+  ui.frame();
+  assert.ok(ui.controller.snapshot.rewardConfigured === false);
+
+  // 开始游戏并滑第一张牌，连续推进 2000ms 帧时间，反馈弹层不得强行自动关闭
+  ui.controller.startNewRun(4);
+  ui.frame();
+  ui.controller.swipeCard(ui.controller.snapshot.activeCard.key, 'left');
+  ui.frame();
+  assert.ok(ui.controller.snapshot.feedback);
+  for (let i = 0; i < 30; i++) ui.frame(100);
+  assert.ok(ui.controller.snapshot.feedback, '结果弹层不应自动强制关闭导致段子读不完');
+  ui.tap('ackFeedbackBtn');
+  ui.frame();
+  assert.equal(ui.controller.snapshot.feedback, null);
+
+  // 处于奇物补给弹窗且未配置广告位，UI 不得包含"暂时没有可看的视频"
+  assert.equal(ui.controller.snapshot.overlay, 'relicDraft');
+  const draftScene = ui.renderer.overlayLayout;
+  assert.ok(draftScene);
+  const viewText = ui.renderer['overlayScene']?.text?.join('\n') ?? '';
+  assert.equal(viewText.includes('暂时没有可看的视频'), false, '未配置广告位时不得暴露暂无视频占位文案');
+});
+
+test('号外分享图：极端宽字体下优雅省略号截断，不抛异常阻塞分享', () => {
+  const wideCanvas = () => {
+    const surface = canvasHost(750, 600);
+    const ctx = surface.getContext('2d');
+    ctx.measureText = (text) => ({ width: [...String(text)].length * 48 });
+    return surface;
+  };
+  const platform = {
+    kind: 'wechat',
+    createCanvas: wideCanvas,
+    createImage: () => ({}),
+    asset: p => p,
+  };
+  const board = {
+    masthead: '大明奇葩号外',
+    avatar: { key: 'clerk', expression: 'panic' },
+    stamp: { id: 'D_TEST', text: '超长退场印记测试标题超长超长超长超长', kind: 'exit' },
+    epitaph: '这是一段在极端宽字体设备上可能超出三行排版的超长墓志铭文案用于验证不会直接抛异常崩溃。',
+    identityTitle: '京师小吏',
+    finalYear: 1644,
+    turnsSurvived: 18,
+    finalStats: { physique: 40, silver: 0, network: 60, authority: 50 },
+    relicNames: ['大喇叭', '手摇手电', '太阳能计算器'],
+    challengeLine: '敢用同一身份，撑过第30幕吗？',
+  };
+  const canvas = drawReignsReportCard(platform, board);
+  assert.equal(canvas.width, 750);
+  assert.equal(canvas.height, 600);
 });

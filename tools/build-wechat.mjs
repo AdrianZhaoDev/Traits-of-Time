@@ -15,7 +15,6 @@ if (adUnitId && (appId === "touristappid" || !/^adunit-[\da-f]{16}$/.test(adUnit
   throw new Error("激励视频需要正式 WECHAT_APPID 和微信后台的 WECHAT_REWARDED_AD_UNIT_ID。");
 }
 const subpackages = [
-  { name: "runtime", root: "runtime/" },
   { name: "art", root: "media/art/" },
   { name: "audio", root: "media/audio/" },
   { name: "fx", root: "media/fx/" },
@@ -38,11 +37,11 @@ try {
   await build({
     absWorkingDir: projectRoot,
     entryPoints: ["src/wechat.ts"],
-    outfile: "dist-wechat/runtime/application.js",
+    outfile: "dist-wechat/application.js",
     bundle: true,
     platform: "browser",
     format: "cjs",
-    target: "es2020",
+    target: "es2018",
     minify: true,
     sourcemap: false,
     legalComments: "eof",
@@ -56,10 +55,16 @@ try {
   const branding = resolve(publicRoot, "art", "branding");
   const favicon = resolve(branding, "avatar.png");
   const hasOtherBranding = (await readdir(branding)).some((name) => name !== "avatar.png");
+  const fxDataJson = resolve(publicRoot, "fx", "data.json");
+  const fxUnusedCandle = resolve(publicRoot, "fx", "FX_MING_CANDLE.png");
   for (const group of ["art", "audio", "fx"]) {
     await cp(resolve(publicRoot, group), resolve(outputRoot, "media", group), {
       recursive: true,
-      filter: group === "art" ? (source) => source !== favicon && (source !== branding || hasOtherBranding) : undefined,
+      filter: group === "art"
+        ? (source) => source !== favicon && (source !== branding || hasOtherBranding)
+        : group === "fx"
+          ? (source) => source !== fxDataJson && source !== fxUnusedCandle
+          : undefined,
     });
   }
   await cp(resolve(projectRoot, "licenses"), resolve(outputRoot, "licenses"), { recursive: true });
@@ -90,7 +95,7 @@ if (typeof wx.loadSubpackage !== "function") {
     });
   })).then(function() {
     wx.hideLoading();
-    return require("./runtime/application.js").startWechat(launchedAt);
+    return require("./application.js").startWechat(launchedAt);
   }).catch(reportStartupError);
 }
 `;

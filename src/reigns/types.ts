@@ -312,6 +312,7 @@ export type ReignsShareMenuContext = { kind: 'home' } | { kind: 'run'; invite: R
 export interface ReignsSocialPort {
   readonly canShare: boolean;
   readonly rewardReady: boolean;
+  readonly rewardConfigured?: boolean;
   readonly launchedAt: number;
   getPendingChallenge(): ReignsChallengeInvite | null;
   onChallenge(cb: (invite: ReignsChallengeInvite) => void): () => void;
@@ -319,6 +320,7 @@ export interface ReignsSocialPort {
   setCurrentShare(context: ReignsShareMenuContext): void;
   shareReport(payload: ReignsSharePayload): Promise<ReignsShareResult>;
   onRewardAvailability(cb: (ready: boolean) => void): () => void;
+  ensureRewardPreloaded?(): void;
   watchReward(placement: ReignsRewardPlacement): Promise<ReignsRewardResult>;
   reportEvent(event: string, fields?: Record<string, string | number>): void;
   dispose(): void;
@@ -435,6 +437,7 @@ export interface SwipeAppSnapshot {
   busy: boolean;
   canShare: boolean;
   rewardReady: boolean;
+  rewardConfigured: boolean;
   pendingChallenge: ReignsChallengeInvite | null;
   identity: IdentityStarterDef | null;
   legacyEnding: LegacyEndingRecord | null;

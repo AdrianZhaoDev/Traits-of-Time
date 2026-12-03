@@ -109,7 +109,9 @@
     },
     "requireAnyRelic": [
       "CARD_NATIVE_BOWL",
-      "CARD_MODERN_CALCULATOR"
+      "CARD_MODERN_CALCULATOR",
+      "CARD_MODERN_TALLY_COUNTER",
+      "CARD_MODERN_FOLDING_SIGN"
     ],
     "minMegaphoneUses": 1
   },
@@ -138,7 +140,7 @@
   {
     "id": "COMBO_DRIFT_KITCHEN",
     "name": "暖壶不送冷饭",
-    "summary": "风雨牌体魄扣点×0.80。冷菜和热汤都到齐了，厨子等你验收。",
+    "summary": "风雨牌体魄扣点×0.65，饥荒牌银粮扣点×0.75。冷菜和热汤都到齐了，厨子等你验收。",
     "requireRelics": [
       "CARD_MODERN_THERMOS",
       "CARD_MODERN_INSULATED_BAG"
@@ -152,7 +154,12 @@
         {
           "tag": "weather",
           "stat": "physique",
-          "scaleNegativeDelta": 0.8
+          "scaleNegativeDelta": 0.65
+        },
+        {
+          "tag": "famine",
+          "stat": "silver",
+          "scaleNegativeDelta": 0.75
         }
       ]
     }
@@ -160,7 +167,7 @@
   {
     "id": "COMBO_PAPER_TRAIL",
     "name": "人情留副本",
-    "summary": "查账牌人脉扣点×0.80。一张回执，现在三家都有正本。",
+    "summary": "查账牌人脉扣点×0.65，官府牌银粮扣点×0.75。一张回执，现在三家都有正本。",
     "requireRelics": [
       "CARD_MODERN_RUBBER_STAMP",
       "CARD_MODERN_CARBON_PAPER"
@@ -174,7 +181,12 @@
         {
           "tag": "accounting",
           "stat": "network",
-          "scaleNegativeDelta": 0.8
+          "scaleNegativeDelta": 0.65
+        },
+        {
+          "tag": "official",
+          "stat": "silver",
+          "scaleNegativeDelta": 0.75
         }
       ]
     }

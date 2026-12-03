@@ -37,7 +37,13 @@ interface NativeAudioContext {
 }
 
 interface AudioEnvironment {
-  wx?: { createInnerAudioContext(): NativeAudioContext };
+  wx?: {
+    createInnerAudioContext(): NativeAudioContext;
+    onAudioInterruptionBegin?: (cb: () => void) => void;
+    offAudioInterruptionBegin?: (cb: () => void) => void;
+    onAudioInterruptionEnd?: (cb: () => void) => void;
+    offAudioInterruptionEnd?: (cb: () => void) => void;
+  };
 }
 
 /** A fixed pool reuses players; a missing MP3 stays silent, never synthesized. */
@@ -96,10 +102,17 @@ class AudioVoice {
     if (this.native) this.native.volume = value;
   }
 
-  play(): void {
+  play(restart = false): void {
     if (!this.source || this.unavailable.has(this.source)) return;
-    if (this.web) void this.web.play().catch(this.playRejected);
-    else this.native?.play();
+    if (this.web) {
+      if (restart && this.web.readyState > 0) this.web.currentTime = 0;
+      void this.web.play().catch(this.playRejected);
+    } else if (this.native) {
+      if (restart) {
+        try { this.native.seek(0); } catch { /* 部分基础库未就绪时直接播放。 */ }
+      }
+      this.native.play();
+    }
   }
 
   pause(): void {
@@ -139,17 +152,29 @@ export class GameAudio {
   private readonly voices: AudioVoice[] = [];
   private readonly cueGains = new Float32Array(VOICE_COUNT).fill(1);
   private readonly unsubscribeVisibility: () => void;
+  private readonly unsubscribeInterruption: () => void;
   private musicTrack: MusicTrack | null = null;
   private ambienceRegion: string | null = null;
   private nextVoice = 0;
   private unlocked = false;
-  private suspended = false;
+  private visibilitySuspended = false;
+  private interruptedSuspended = false;
+  private externalSuspended = false;
   private disposed = false;
   private storageWarning = false;
+  private readonly cueFailureCounts = new Map<string, number>();
   private readonly fileFailed = (source: string, error: unknown): void => {
     if (this.disposed || this.unavailable.has(source)) return;
     this.unavailable.add(source);
     console.warn(`音频文件不可用，保持静音：${source}`, error);
+  };
+  private readonly cueFailed = (source: string, error: unknown): void => {
+    if (this.disposed || this.unavailable.has(source)) return;
+    const count = (this.cueFailureCounts.get(source) ?? 0) + 1;
+    this.cueFailureCounts.set(source, count);
+    // 微信短音效快速复用时偶发瞬时解码错误，连续失败 3 次再静默该素材。
+    if (this.platform.kind === "wechat" && count < 3) return;
+    this.fileFailed(source, error);
   };
 
   constructor(private readonly platform: GamePlatform) {
@@ -157,17 +182,53 @@ export class GameAudio {
     this.music = new AudioVoice(platform, true, this.unavailable, this.fileFailed);
     this.ambience = new AudioVoice(platform, true, this.unavailable, this.fileFailed);
     for (let i = 0; i < VOICE_COUNT; i += 1) {
-      this.voices.push(new AudioVoice(platform, false, this.unavailable, this.fileFailed));
+      this.voices.push(new AudioVoice(platform, false, this.unavailable, this.cueFailed));
     }
     this.unsubscribeVisibility = platform.onVisibility((visible) => {
-      this.suspended = !visible;
-      if (visible) this.playCurrentLoops();
-      else {
-        this.music.pause();
-        this.ambience.pause();
-        for (const voice of this.voices) voice.stop();
-      }
+      this.visibilitySuspended = !visible;
+      this.syncSuspension();
     });
+    const wx = platform.kind === "wechat" ? (globalThis as typeof globalThis & AudioEnvironment).wx : undefined;
+    if (wx?.onAudioInterruptionBegin && wx?.onAudioInterruptionEnd) {
+      const onBegin = (): void => {
+        this.interruptedSuspended = true;
+        this.syncSuspension();
+      };
+      const onEnd = (): void => {
+        this.interruptedSuspended = false;
+        this.syncSuspension();
+      };
+      wx.onAudioInterruptionBegin(onBegin);
+      wx.onAudioInterruptionEnd(onEnd);
+      this.unsubscribeInterruption = () => {
+        wx.offAudioInterruptionBegin?.(onBegin);
+        wx.offAudioInterruptionEnd?.(onEnd);
+      };
+    } else {
+      this.unsubscribeInterruption = () => {};
+    }
+  }
+
+  private get suspended(): boolean {
+    return this.visibilitySuspended || this.interruptedSuspended || this.externalSuspended;
+  }
+
+  private syncSuspension(): void {
+    if (this.disposed) return;
+    if (this.suspended) {
+      this.music.pause();
+      this.ambience.pause();
+      for (const voice of this.voices) voice.stop();
+    } else {
+      this.playCurrentLoops();
+    }
+  }
+
+  /** Pause/resume game audio during external playback such as rewarded video ads. */
+  setExternalSuspend(suspended: boolean): void {
+    if (this.disposed || this.externalSuspended === suspended) return;
+    this.externalSuspended = suspended;
+    this.syncSuspension();
   }
 
   getSettings(): AudioSettings {
@@ -205,7 +266,7 @@ export class GameAudio {
     voice.setSource(this.platform.asset(`audio/cues/${cue}.mp3`));
     this.cueGains[index] = CUE_GAIN[cue];
     voice.setVolume(this.settings.effects ** 2 * CUE_GAIN[cue]);
-    voice.play();
+    voice.play(true);
   }
 
   setVolume(channel: AudioChannel, value: number): void {
@@ -242,6 +303,7 @@ export class GameAudio {
     if (this.disposed) return;
     this.disposed = true;
     this.unsubscribeVisibility();
+    this.unsubscribeInterruption();
     this.music.dispose();
     this.ambience.dispose();
     for (const voice of this.voices) voice.dispose();

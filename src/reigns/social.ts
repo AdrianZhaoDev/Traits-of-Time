@@ -77,12 +77,16 @@ function shareTitle({ board }: ReignsSharePayload): string {
   return `${board.masthead}｜${board.stamp.text}｜撑到第${board.turnsSurvived}幕`;
 }
 
+const PRELOAD_RETRY_COOLDOWN_MS = 30_000;
+
 function rewardVideo(wx: Wechat | undefined, adUnitId: string) {
-  type Slot = { ad: Ad; close: AdClose; error: () => void; resolve?: (result: ReignsRewardResult) => void };
+  type Slot = { ad: Ad; multiton: boolean; close: AdClose; error: () => void; resolve?: (result: ReignsRewardResult) => void };
+  const configured = typeof wx?.createRewardedVideoAd === 'function' && /^adunit-[\da-f]{16}$/.test(adUnitId);
   const listeners = new Set<RewardListener>();
   let slot: Slot | undefined;
   let ready = false;
   let disposed = false;
+  let lastFailureAt = 0;
 
   function notify(cb: RewardListener) {
     try { cb(ready); } catch { /* 单个监听者不能阻塞广告结算或其他监听者。 */ }
@@ -108,20 +112,27 @@ function rewardVideo(wx: Wechat | undefined, adUnitId: string) {
     try { current.ad.destroy?.(); } catch { /* 继续结算。 */ }
     resolve?.(result);
     setReady(false);
-    // 播放结束换槽；预加载失败不立即重试，以免无库存时反复请求。
-    if (resolve) preload();
+    // 播放结束换槽；预加载失败记录冷却时间，避免无库存时立即循环请求，但冷却后可恢复。
+    if (resolve) {
+      preload();
+    } else if (!disposed) {
+      lastFailureAt = Date.now();
+    }
   }
 
   function preload() {
-    if (disposed || slot || typeof wx?.createRewardedVideoAd !== 'function' || !/^adunit-[\da-f]{16}$/.test(adUnitId)) return;
+    if (disposed || slot || !configured || typeof wx?.createRewardedVideoAd !== 'function') return;
     let ad: Ad;
+    let multiton = false;
     try {
       ad = wx.createRewardedVideoAd({ adUnitId, multiton: true, disableFallbackSharePage: true });
+      multiton = true;
     } catch {
-      try { ad = wx.createRewardedVideoAd({ adUnitId }); } catch { return; }
+      try { ad = wx.createRewardedVideoAd({ adUnitId }); } catch { lastFailureAt = Date.now(); return; }
     }
     const current: Slot = {
       ad,
+      multiton,
       close(value) {
         if (current.resolve) retire(current, value?.isEnded === true ? 'completed' : 'cancelled');
       },
@@ -141,7 +152,13 @@ function rewardVideo(wx: Wechat | undefined, adUnitId: string) {
 
   preload();
   return {
+    get configured() { return configured; },
     get ready() { return ready; },
+    ensurePreloaded() {
+      if (disposed || !configured || slot || ready) return;
+      if (Date.now() - lastFailureAt < PRELOAD_RETRY_COOLDOWN_MS) return;
+      preload();
+    },
     onRewardAvailability(cb: RewardListener) {
       if (!disposed) {
         listeners.add(cb);
@@ -304,6 +321,7 @@ export function createReignsSocialPlatform(
         || typeof navigation?.clipboard?.writeText === 'function');
     },
     get rewardReady() { return !disposed && reward.ready; },
+    get rewardConfigured() { return !disposed && reward.configured; },
     getPendingChallenge: () => pending ? { ...pending } : null,
     onChallenge(cb) {
       if (!disposed) challenges.add(cb);
@@ -315,6 +333,7 @@ export function createReignsSocialPlatform(
     setCurrentShare,
     shareReport,
     onRewardAvailability: reward.onRewardAvailability,
+    ensureRewardPreloaded: reward.ensurePreloaded,
     watchReward: reward.watchReward,
     reportEvent(event, fields = {}) {
       if (disposed || typeof event !== 'string' || !eventName.test(event)) return;

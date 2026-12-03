@@ -3,7 +3,7 @@ import { GAME_NAME, HOME_TITLE } from '../brand';
 import type { GamePlatform } from '../platform';
 import { Ui, fonts, ink, type Style, type UiScene } from '../ui';
 import { parseVectorRelicIcon } from './art';
-import { relicSlotLimit, reviveKey } from './engine';
+import { megaphoneInterval, relicSlotLimit, reviveKey } from './engine';
 import {
   MEGAPHONE_MODES,
   SWIPE_STATS,
@@ -121,6 +121,7 @@ function actionLabelForOutcome(snapshot: SwipeAppSnapshot): string {
 
 export class SwipeViewBuilder {
   private codexTab: CodexTab = 'deaths';
+  private showAgeNotice = false;
   private baseSlots: CustomCanvasSlot[] = [];
   private overlaySlots: CustomCanvasSlot[] = [];
 
@@ -337,14 +338,6 @@ export class SwipeViewBuilder {
         )
       : '';
 
-    const progressBarSlot = ui.view('', {
-      width: inner,
-      height: ui.px(6),
-      backgroundColor: ink.disabled,
-      borderRadius: ui.px(3),
-      marginBottom: ui.px(8),
-    }, 'feedbackProgressBar');
-
     const nextLabel =
       next === 'draft' ? '下一幕 · 挑补给 ▶'
       : next === 'revive' ? '下一幕 · 绝境喊停 ▶'
@@ -352,25 +345,20 @@ export class SwipeViewBuilder {
       : '下一幕 ▶';
 
     const primaryH = ui.px(54);
-    const footer = ui.view(
-      progressBarSlot
-        + ui.button(
-          'ackFeedbackBtn',
-          nextLabel,
-          inner,
-          () => this.controller.ackFeedback(outcome.key),
-          {
-            primary: true,
-            height: primaryH,
-            fontSize: ui.px(18),
-            disabled: snapshot.busy,
-          },
-        ),
-      { width: inner },
+    const footer = ui.button(
+      'ackFeedbackBtn',
+      nextLabel,
+      inner,
+      () => this.controller.ackFeedback(outcome.key),
+      {
+        primary: true,
+        height: primaryH,
+        fontSize: ui.px(18),
+        disabled: snapshot.busy,
+      },
     );
-    const footerH = ui.px(14) + primaryH;
 
-    return this.modal(ui, 'feedback', header, topBlock + statRow + notesBlock, footer, footerH, height, safeTop, safeBottom, false);
+    return this.modal(ui, 'feedback', header, topBlock + statRow + notesBlock, footer, primaryH, height, safeTop, safeBottom, false, ui.px(520));
   }
 
   overlay(snapshot: SwipeAppSnapshot, height: number, safeTop: number, safeBottom: number): UiScene {
@@ -548,7 +536,9 @@ export class SwipeViewBuilder {
       footerHeight = primaryHeight + gap + buttonHeight;
     }
 
-    return this.modal(ui, name, header, notice + body, footer, footerHeight, height, safeTop, safeBottom, false);
+    const maxPanelHeight = name === 'restart' || name === 'saveFailure' ? ui.px(380) : undefined;
+    const modalName = name === 'codex' ? `codex_${this.codexTab}` : name;
+    return this.modal(ui, modalName, header, notice + body, footer, footerHeight, height, safeTop, safeBottom, false, maxPanelHeight);
   }
 
   // -------------------------------------------------------------------------
@@ -796,6 +786,66 @@ export class SwipeViewBuilder {
       ...snapshot.content.relics.filter((r) => r.unlockCost === 0).map((r) => r.id),
     ]);
     const codexLine = `奇物 ${unlockedRelicSet.size}/${snapshot.content.relics.length} · 退场 ${unlockedRealDeathCount}/${realDeaths.length} · 改装 ${snapshot.codex.unlockedTalentIds.length}/${snapshot.content.manifest.talents.length} · 声望 ${snapshot.codex.reputation}`;
+    const ageNoticeToggle = ui.button(
+      'homeAgeNoticeBtn',
+      this.showAgeNotice ? 'CADPA 适龄提示 12+（收起说明）' : 'CADPA 适龄提示 12+（点击查看说明）',
+      width,
+      () => {
+        this.showAgeNotice = !this.showAgeNotice;
+        this.invalidate();
+      },
+      {
+        height: ui.px(36),
+        fontSize: ui.px(12),
+        fill: ink.paper,
+        border: ink.line,
+        color: ink.muted,
+        marginTop: ui.px(10),
+        disabled: snapshot.busy,
+      },
+    );
+    const ageNoticeCard = this.showAgeNotice
+      ? ui.view(
+          ui.text(
+            '1. 本游戏为单机休闲策略文字滑卡游戏，适用于年满 12 周岁及以上的用户，建议未成年人在家长监护下使用。\n2. 本游戏为架空市井轻喜剧演义，不含真实历史还原、血腥暴力或实名付费充值内容。\n3. 游戏中无开放式社交聊天及实名消费系统，请合理安排游戏时间。',
+            width - ui.px(16),
+            {
+              fontSize: ui.px(12),
+              lineHeight: ui.px(18),
+              color: ink.text,
+            },
+          ),
+          {
+            width,
+            padding: ui.px(8),
+            marginTop: ui.px(6),
+            backgroundColor: ink.surface,
+            borderWidth: 1,
+            borderColor: ink.line,
+            borderRadius: ui.px(8),
+          },
+        )
+      : '';
+    const healthAdvisory =
+      ui.text(
+        '抵制不良游戏，拒绝盗版游戏。注意自我保护，谨防受骗上当。适度游戏益脑，沉迷游戏伤身。合理安排时间，享受健康生活。',
+        width,
+        {
+          fontSize: ui.px(11),
+          lineHeight: ui.px(17),
+          color: ink.muted,
+          textAlign: 'center',
+          marginTop: ui.px(8),
+        },
+      )
+      + ui.text('本作品为明末架空市井轻喜剧演义，非真实历史还原。', width, {
+        fontSize: ui.px(11),
+        lineHeight: ui.px(16),
+        color: ink.muted,
+        textAlign: 'center',
+        marginTop: ui.px(3),
+      });
+
     const footerInfo =
       ui.text(codexLine, width, {
         fontSize: ui.px(13),
@@ -818,7 +868,10 @@ export class SwipeViewBuilder {
           textAlign: 'center',
           marginTop: ui.px(4),
         },
-      );
+      )
+      + ageNoticeToggle
+      + ageNoticeCard
+      + healthAdvisory;
 
     const content = ui.view(
       ui.gap(topPadding)
@@ -1015,6 +1068,9 @@ export class SwipeViewBuilder {
       (activeCard?.relicActions ?? []).filter((a) => a.enabled).map((a) => a.action.relicId),
     );
     const draftTurns = snapshot.content.manifest.relic_draft_turns;
+    const slotUnlockTurns: number[] = slotCount >= 4 && draftTurns.length > 0
+      ? [draftTurns[0]!, ...draftTurns]
+      : [...draftTurns];
 
     const relicSlots = Array.from({ length: slotCount }, (_, slotIdx) => {
       const relicId = run.relics[slotIdx];
@@ -1027,7 +1083,7 @@ export class SwipeViewBuilder {
       const hasReadySkill = relicId ? readyActionRelicIds.has(relicId) : false;
 
       if (!relic) {
-        const unlockTurn = draftTurns[slotIdx];
+        const unlockTurn = slotUnlockTurns[slotIdx];
         const hint = unlockTurn ? `${unlockTurn}幕补给` : '待补给';
         return ui.view(
           ui.text(hint, slotW - ui.px(6), {
@@ -1114,16 +1170,28 @@ export class SwipeViewBuilder {
     const choiceGap = ui.px(8);
     const choiceH = ui.px(46);
     const choiceW = Math.floor((width - choiceGap) / 2);
+    const fitChoiceFont = (label: string): number => {
+      const len = [...label].length;
+      if (narrow && len >= 10) return ui.px(11);
+      if (narrow || len >= 11) return ui.px(12);
+      return ui.px(14);
+    };
+    const leftChoiceLabel = activeCard
+      ? `◀ ${activeCard.activeHijack?.side === 'left' ? '✨' : ''}${activeCard.left.boundary.length || activeCard.left.risk?.armed ? '⚠' : ''}${activeCard.left.label}`
+      : '';
+    const rightChoiceLabel = activeCard
+      ? `${activeCard.activeHijack?.side === 'right' ? '✨' : ''}${activeCard.right.boundary.length || activeCard.right.risk?.armed ? '⚠' : ''}${activeCard.right.label} ▶`
+      : '';
     const choiceRow = activeCard
       ? ui.row(
           ui.button(
             'choiceLeftBtn',
-            `◀ ${activeCard.activeHijack?.side === 'left' ? '✨' : ''}${activeCard.left.boundary.length || activeCard.left.risk?.armed ? '⚠' : ''}${activeCard.left.label}`,
+            leftChoiceLabel,
             choiceW,
             () => this.controller.swipeCard(activeCard.key, 'left'),
             {
               height: choiceH,
-              fontSize: ui.px(narrow ? 13 : 14),
+              fontSize: fitChoiceFont(leftChoiceLabel),
               fill: activeCard.activeHijack?.side === 'left' ? ink.sunSoft : ink.surface,
               border: activeCard.left.boundary.length > 0 ? ink.accent : ink.text,
               disabled: snapshot.busy || Boolean(snapshot.feedback),
@@ -1132,12 +1200,12 @@ export class SwipeViewBuilder {
             + ui.view(
               ui.button(
                 'choiceRightBtn',
-                `${activeCard.activeHijack?.side === 'right' ? '✨' : ''}${activeCard.right.boundary.length || activeCard.right.risk?.armed ? '⚠' : ''}${activeCard.right.label} ▶`,
+                rightChoiceLabel,
                 width - choiceW - choiceGap,
                 () => this.controller.swipeCard(activeCard.key, 'right'),
                 {
                   height: choiceH,
-                  fontSize: ui.px(narrow ? 13 : 14),
+                  fontSize: fitChoiceFont(rightChoiceLabel),
                   fill: activeCard.activeHijack?.side === 'right' ? ink.sunSoft : ink.surface,
                   border: activeCard.right.boundary.length > 0 ? ink.accent : ink.text,
                   disabled: snapshot.busy || Boolean(snapshot.feedback),
@@ -1151,7 +1219,7 @@ export class SwipeViewBuilder {
       : ui.gap(choiceH + ui.px(4));
 
     // 4. Context Banner (hijack / statLock / static lastOutcome recap / default hint — never steals feedback layer)
-    const bannerH = ui.px(compact ? 34 : 38);
+    const bannerH = ui.px(compact ? 38 : 42);
     const lockBanner = run.statLock
       ? `🔒 502 锁定中：${SWIPE_STAT_LABELS[run.statLock.stat]}保持不变（余 ${run.statLock.remaining} 幕）`
       : null;
@@ -1278,7 +1346,7 @@ export class SwipeViewBuilder {
 
     const charge = activeCard.charge;
     const chargeMax = activeCard.chargeMax;
-    const interval = snapshot.content.megaphone.chargeIntervalCards;
+    const interval = megaphoneInterval(run, snapshot.content);
     const hasCharge = charge > 0;
     const rechargeOffer = snapshot.rewardOffers.find((o) => o.request.placement === 'megaphone_recharge');
 
@@ -1393,7 +1461,7 @@ export class SwipeViewBuilder {
             disabled: snapshot.busy,
           },
         );
-      } else if (rechargeOffer.status === 'no_inventory') {
+      } else if (rechargeOffer.status === 'no_inventory' && snapshot.rewardConfigured) {
         body += ui.text(rechargeOffer.reason ?? '暂时没有可看的视频，不影响正常游玩。', inner, {
           fontSize: ui.px(13),
           lineHeight: ui.px(20),
@@ -1484,7 +1552,7 @@ export class SwipeViewBuilder {
       rows.push(
         ui.button(
           'draftFreeRerollBtn',
-          '免费换一批（补给退换单 · 剩余1次）',
+          '免费换一批（剩余 1 次）',
           inner,
           () => this.controller.rerollDraftForFree(draft.key),
           {
@@ -1573,10 +1641,11 @@ export class SwipeViewBuilder {
       );
       footerHeight += (rows.length > 1 ? gap : 0) + buttonHeight;
     } else {
-      const noInvReason =
-        (rerollOffer?.status === 'no_inventory' && rerollOffer.reason)
-        || (takeAllOffer?.status === 'no_inventory' && takeAllOffer.reason)
-        || (rerollOffer?.status === 'claimed' ? '本轮已使用视频刷新，请直接挑选上方奇物。' : null);
+      const noInvReason = snapshot.rewardConfigured
+        ? (rerollOffer?.status === 'no_inventory' && rerollOffer.reason)
+          || (takeAllOffer?.status === 'no_inventory' && takeAllOffer.reason)
+          || (rerollOffer?.status === 'claimed' ? '本轮已使用视频刷新，请直接挑选上方奇物。' : null)
+        : (rerollOffer?.status === 'claimed' ? '本轮已使用视频刷新，请直接挑选上方奇物。' : null);
       const hintText = noInvReason ?? '点击上方任意奇物即可带入本局。';
       const hintH = ui.px(24);
       rows.push(
@@ -1904,7 +1973,7 @@ export class SwipeViewBuilder {
         inner,
         { fontSize: ui.px(15), lineHeight: ui.px(23), color: ink.text },
       )
-      + (reviveOffer?.status === 'no_inventory'
+      + (reviveOffer?.status === 'no_inventory' && snapshot.rewardConfigured
         ? ui.view(
             ui.text(reviveOffer.reason ?? '暂时没有可看的视频，可直接认领退场号外。', inner - ui.px(20), {
               fontSize: ui.px(14),
@@ -2488,7 +2557,7 @@ export class SwipeViewBuilder {
           textAlign: 'center',
           marginTop: ui.px(10),
         });
-      } else if (doubleOffer.status === 'no_inventory') {
+      } else if (doubleOffer.status === 'no_inventory' && snapshot.rewardConfigured) {
         doubleRepBlock = ui.text(doubleOffer.reason ?? '暂时没有可看的视频，不影响正常游玩。', width, {
           fontSize: ui.px(13),
           lineHeight: ui.px(19),
@@ -2671,13 +2740,14 @@ export class SwipeViewBuilder {
     safeTop: number,
     safeBottom: number,
     dismiss = false,
+    maxPanelHeight?: number,
   ): UiScene {
     const margin = ui.px(12);
     const padding = ui.px(14);
     const border = ui.px(2);
     const gap = ui.px(10);
     const width = this.modalContentWidth(ui);
-    const panelHeight = Math.min(ui.px(740), height - safeTop - safeBottom - 2 * margin);
+    const panelHeight = Math.min(maxPanelHeight ?? ui.px(740), height - safeTop - safeBottom - 2 * margin);
     const bodyHeight = panelHeight - 2 * (padding + border) - header.height - 2 * gap - footerHeight;
     const content =
       bodyHeight >= ui.px(80)

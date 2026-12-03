@@ -227,18 +227,19 @@
     "rarity": "R",
     "icon": "vector:rubber_stamp",
     "unlockCost": 35,
-    "summary": "牌前官威至少70，遇官府牌：人脉+3、官威−7。",
+    "summary": "官府牌银粮扣点×0.75；牌前官威至少62，遇官府或市集牌：人脉+3、官威−7。",
     "rules": [
       {
         "kind": "add_delta",
         "tags": [
-          "official"
+          "official",
+          "market"
         ],
         "when": {
           "op": "compare",
           "field": "authority",
           "comparator": "gte",
-          "value": 70
+          "value": 62
         },
         "delta": {
           "network": 3,
@@ -246,7 +247,14 @@
         },
         "toast": "回执有人签了，这回不必事事经你手。"
       }
-    ]
+    ],
+    "passiveHooks": {
+      "guardTag": {
+        "tag": "official",
+        "stat": "silver",
+        "scaleNegativeDelta": 0.75
+      }
+    }
   },
   {
     "id": "CARD_MODERN_THERMOS",
@@ -255,24 +263,30 @@
     "rarity": "R",
     "icon": "vector:thermos",
     "unlockCost": 45,
-    "summary": "每逢四的倍数幕，牌前体魄不高于45：体魄+6、银粮−3。",
+    "summary": "风雨牌体魄扣点×0.75；每逢三的倍数幕，牌前体魄不高于52：体魄+6。",
     "rules": [
       {
         "kind": "add_delta",
-        "every": 4,
+        "every": 3,
         "when": {
           "op": "compare",
           "field": "physique",
           "comparator": "lte",
-          "value": 45
+          "value": 52
         },
         "delta": {
-          "physique": 6,
-          "silver": -3
+          "physique": 6
         },
-        "toast": "热汤喝上了，汤钱不因自带壶打折。"
+        "toast": "壶里热汤还烫口，喝完脚底又有了劲。"
       }
-    ]
+    ],
+    "passiveHooks": {
+      "guardTag": {
+        "tag": "weather",
+        "stat": "physique",
+        "scaleNegativeDelta": 0.75
+      }
+    }
   },
   {
     "id": "CARD_MODERN_CARBON_PAPER",
@@ -281,26 +295,34 @@
     "rarity": "SR",
     "icon": "vector:carbon_paper",
     "unlockCost": 55,
-    "summary": "牌前人脉不高于35，遇查账牌：银粮−4、人脉+7。",
+    "summary": "查账牌人脉扣点×0.75；牌前人脉不高于48，遇查账、官府或市集牌：人脉+6。",
     "rules": [
       {
         "kind": "add_delta",
         "tags": [
-          "accounting"
+          "accounting",
+          "official",
+          "market"
         ],
         "when": {
           "op": "compare",
           "field": "network",
           "comparator": "lte",
-          "value": 35
+          "value": 48
         },
         "delta": {
-          "silver": -4,
-          "network": 7
+          "network": 6
         },
-        "toast": "街坊拿到了各自的副本，纸钱记在你账上。"
+        "toast": "街坊人手一份回执副本，连说你办事周到。"
       }
-    ]
+    ],
+    "passiveHooks": {
+      "guardTag": {
+        "tag": "accounting",
+        "stat": "network",
+        "scaleNegativeDelta": 0.75
+      }
+    }
   },
   {
     "id": "CARD_MODERN_TALLY_COUNTER",
@@ -309,22 +331,22 @@
     "rarity": "SR",
     "icon": "vector:tally_counter",
     "unlockCost": 65,
-    "summary": "每逢四的倍数幕，牌前人脉至少60：人脉−7、官威+4。",
+    "summary": "每逢三的倍数幕，牌前人脉至少58：人脉−7、体魄+3。",
     "rules": [
       {
         "kind": "add_delta",
-        "every": 4,
+        "every": 3,
         "when": {
           "op": "compare",
           "field": "network",
           "comparator": "gte",
-          "value": 60
+          "value": 58
         },
         "delta": {
           "network": -7,
-          "authority": 4
+          "physique": 3
         },
-        "toast": "按号办事，几个想插队的熟人转身就走。"
+        "toast": "按号办事省下口舌，插队的熟人自觉站回队尾。"
       }
     ]
   },
@@ -335,12 +357,28 @@
     "rarity": "R",
     "icon": "vector:insulated_bag",
     "unlockCost": 75,
-    "summary": "疫病牌跑腿送饭时，原本要扣的体魄乘0.75。",
+    "summary": "疫病牌体魄扣点×0.70；每逢四的倍数幕，牌前体魄不高于50：体魄+5。",
+    "rules": [
+      {
+        "kind": "add_delta",
+        "every": 4,
+        "when": {
+          "op": "compare",
+          "field": "physique",
+          "comparator": "lte",
+          "value": 50
+        },
+        "delta": {
+          "physique": 5
+        },
+        "toast": "饭盒里留着干粮和清茶，赶路间隙垫了一口。"
+      }
+    ],
     "passiveHooks": {
       "guardTag": {
         "tag": "epidemic",
         "stat": "physique",
-        "scaleNegativeDelta": 0.75
+        "scaleNegativeDelta": 0.7
       }
     }
   },
@@ -351,10 +389,19 @@
     "rarity": "SR",
     "icon": "vector:spare_cell",
     "unlockCost": 90,
-    "summary": "拿到手就补1格电，不超过喇叭上限。",
+    "summary": "到手补1格电；市集、饥荒或官府牌不用喇叭且继续，额外充1格进度。",
     "rules": [
       {
         "kind": "pickup_charge",
+        "amount": 1
+      },
+      {
+        "kind": "charge_progress",
+        "tags": [
+          "market",
+          "famine",
+          "official"
+        ],
         "amount": 1
       }
     ]
@@ -366,27 +413,35 @@
     "rarity": "R",
     "icon": "vector:folding_sign",
     "unlockCost": 105,
-    "summary": "牌前官威不高于25，遇赶路或洪水牌：体魄−4、官威+7。",
+    "summary": "洪水牌体魄扣点×0.75；牌前官威不高于40，遇赶路、洪水或官府牌：官威+7、人脉+2。",
     "rules": [
       {
         "kind": "add_delta",
         "tags": [
           "travel",
-          "flood"
+          "flood",
+          "official"
         ],
         "when": {
           "op": "compare",
           "field": "authority",
           "comparator": "lte",
-          "value": 25
+          "value": 40
         },
         "delta": {
-          "physique": -4,
-          "authority": 7
+          "authority": 7,
+          "network": 2
         },
-        "toast": "号牌立得高，排到队尾也认得你。"
+        "toast": "号牌立得笔直，排到队尾也服你调度。"
       }
-    ]
+    ],
+    "passiveHooks": {
+      "guardTag": {
+        "tag": "flood",
+        "stat": "physique",
+        "scaleNegativeDelta": 0.75
+      }
+    }
   },
   {
     "id": "CARD_MODERN_EARPLUGS",
@@ -395,7 +450,7 @@
     "rarity": "SSR",
     "icon": "vector:earplugs",
     "unlockCost": 120,
-    "summary": "牌前人脉至少65，领拍时体魄+2、人脉−8。",
+    "summary": "传闻牌体魄扣点×0.70；牌前人脉至少55，领拍时体魄+5、人脉−8。",
     "rules": [
       {
         "kind": "add_delta",
@@ -404,14 +459,21 @@
           "op": "compare",
           "field": "network",
           "comparator": "gte",
-          "value": 65
+          "value": 55
         },
         "delta": {
-          "physique": 2,
+          "physique": 5,
           "network": -8
         },
-        "toast": "你戴上耳塞，后头喊续场的终于打住。"
+        "toast": "戴上耳塞清净不少，后头喊续场的终于打住。"
       }
-    ]
+    ],
+    "passiveHooks": {
+      "guardTag": {
+        "tag": "rumour",
+        "stat": "physique",
+        "scaleNegativeDelta": 0.7
+      }
+    }
   }
 ]

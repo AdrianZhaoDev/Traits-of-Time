@@ -49,9 +49,20 @@ interface TouchInput {
   changedTouches: TouchInput['touches'];
 }
 
-interface RangeGesture {
-  action: UiAction;
-  id: number;
+interface RawWechatTouch {
+  identifier?: number;
+  pageX?: number;
+  pageY?: number;
+  clientX?: number;
+  clientY?: number;
+  timeStamp?: number;
+}
+
+interface RawWechatTouchEvent {
+  type?: string;
+  timeStamp?: number;
+  touches?: RawWechatTouch[];
+  changedTouches?: RawWechatTouch[];
 }
 
 interface CardDragState {
@@ -81,15 +92,17 @@ interface FloatingDelta {
 }
 
 interface WechatRuntimeInput {
-  onTouchStart(callback: (event: TouchInput) => void): void;
-  onTouchMove(callback: (event: TouchInput) => void): void;
-  onTouchEnd(callback: (event: TouchInput) => void): void;
-  onTouchCancel(callback: (event: TouchInput) => void): void;
-  offTouchStart(callback: (event: TouchInput) => void): void;
-  offTouchMove(callback: (event: TouchInput) => void): void;
-  offTouchEnd(callback: (event: TouchInput) => void): void;
-  offTouchCancel(callback: (event: TouchInput) => void): void;
+  onTouchStart(callback: (event: RawWechatTouchEvent) => void): void;
+  onTouchMove(callback: (event: RawWechatTouchEvent) => void): void;
+  onTouchEnd(callback: (event: RawWechatTouchEvent) => void): void;
+  onTouchCancel(callback: (event: RawWechatTouchEvent) => void): void;
+  offTouchStart(callback: (event: RawWechatTouchEvent) => void): void;
+  offTouchMove(callback: (event: RawWechatTouchEvent) => void): void;
+  offTouchEnd(callback: (event: RawWechatTouchEvent) => void): void;
+  offTouchCancel(callback: (event: RawWechatTouchEvent) => void): void;
   vibrateShort?(options?: { type?: 'heavy' | 'medium' | 'light' }): void;
+  onMemoryWarning?(callback: () => void): void;
+  offMemoryWarning?(callback: () => void): void;
 }
 
 /** Interactive Canvas renderer, swipe gesture host, result retention layer, and accessibility bridge. */
@@ -120,6 +133,8 @@ export class SwipeRenderer {
   private overlayScene: UiScene | null = null;
   private state: SwipeAppSnapshot;
   private pendingRender = true;
+  private compositeDirty = true;
+  private readonly lastScrollTops = new Map<string, number>();
   private surfaceNeedsReport = false;
   private height = 1334;
   private safeTop = 0;
@@ -129,18 +144,12 @@ export class SwipeRenderer {
   private disposed = false;
 
   private pointerId: number | null = null;
-  private rangeGesture: RangeGesture | null = null;
   private cardDrag: CardDragState | null = null;
   private snapAnim: CardSnapAnimation | null = null;
   private hoverPreviewSide: CardSide | null = null;
   private cardEnterAt = 0;
 
-  // Result retention timer (counts foreground visible time only per §6.2)
-  private retentionKey: string | null = null;
-  private retentionElapsedMs = 0;
-  private retentionDurationMs = 850;
-  private retentionAutoAcked = false;
-  private lastFrameAt = Date.now();
+  private lastFeedbackKey: string | null = null;
   private floatingDeltas: FloatingDelta[] = [];
 
   private previousLayer = '';
@@ -180,14 +189,29 @@ export class SwipeRenderer {
     this.homeBackdrop = new HomeBackdrop(platform);
     this.art = new ReignsArtRegistry(platform, () => {
       this.pendingRender = true;
+      this.compositeDirty = true;
     });
     this.view = new SwipeViewBuilder(controller, this.audio, platform, () => {
       this.pendingRender = true;
+      this.compositeDirty = true;
     });
 
     this.resize();
     this.installInput();
     if (platform.kind === 'web') this.installAccessibility();
+
+    if (platform.kind === 'wechat') {
+      const host = globalThis as typeof globalThis & { wx?: WechatRuntimeInput; GameGlobal?: { wx?: WechatRuntimeInput } };
+      const wx = host.wx ?? host.GameGlobal?.wx;
+      if (wx?.onMemoryWarning) {
+        const onMemoryWarning = (): void => {
+          this.art.trimMemory();
+          this.compositeDirty = true;
+        };
+        wx.onMemoryWarning(onMemoryWarning);
+        this.cleanups.push(() => wx.offMemoryWarning?.(onMemoryWarning));
+      }
+    }
 
     this.cleanups.push(
       platform.onResize(() => {
@@ -198,12 +222,12 @@ export class SwipeRenderer {
     this.cleanups.push(
       platform.onVisibility((visible) => {
         this.visible = visible;
-        this.lastFrameAt = Date.now();
         if (!visible) {
           this.cancelPointer();
           this.baseLayout.ticker.stop();
           this.overlayLayout.ticker.stop();
         } else {
+          this.compositeDirty = true;
           this.baseLayout.ticker.start();
           if (this.hasOverlayLayer()) this.overlayLayout.ticker.start();
         }
@@ -215,6 +239,7 @@ export class SwipeRenderer {
         this.clearButtonFeedback();
         this.floatingDeltas = [];
         this.pendingRender = true;
+        this.compositeDirty = true;
       };
       this.reducedMotion.addEventListener('change', changed);
       this.cleanups.push(() => this.reducedMotion?.removeEventListener('change', changed));
@@ -229,21 +254,17 @@ export class SwipeRenderer {
           this.live.textContent = snapshot.notice;
         }
         this.pendingRender = true;
+        this.compositeDirty = true;
 
-        // Sync result retention state strictly with controller's snapshot.feedback
+        // Sync feedback layer strictly with controller snapshot; player advances explicitly so text is never cut off.
         const fb = snapshot.feedback;
-        if (fb && fb.outcome.key !== this.retentionKey) {
-          this.retentionKey = fb.outcome.key;
-          this.retentionElapsedMs = 0;
-          this.retentionDurationMs = fb.outcome.kind === 'standard' ? 850 : 1100;
-          this.retentionAutoAcked = false;
+        if (fb && fb.outcome.key !== this.lastFeedbackKey) {
+          this.lastFeedbackKey = fb.outcome.key;
           this.cancelPointer();
           this.hoverPreviewSide = null;
           this.spawnFloatingDeltas(fb.outcome.delta);
-        } else if (!fb && this.retentionKey !== null) {
-          this.retentionKey = null;
-          this.retentionElapsedMs = 0;
-          this.retentionAutoAcked = false;
+        } else if (!fb && this.lastFeedbackKey !== null) {
+          this.lastFeedbackKey = null;
         }
 
         if ((snapshot.overlay && snapshot.overlay !== previous.overlay) || (fb && !previous.feedback)) {
@@ -251,6 +272,7 @@ export class SwipeRenderer {
           this.hoverPreviewSide = null;
         }
 
+        this.audio.setExternalSuspend(snapshot.busy);
         const ended = Boolean(snapshot.run?.ended || snapshot.overlay === 'ending');
         this.audio.playMusic(snapshot.screen === 'home' ? 'home' : ended ? 'ending' : 'life');
         this.audio.playAmbience(snapshot.screen === 'game' && !ended ? snapshot.run?.region ?? null : null);
@@ -259,9 +281,8 @@ export class SwipeRenderer {
       }),
     );
 
-    void this.effects.initialize().catch(() => controller.notify('像素特效素材未能载入，滑卡推演仍可继续。'));
+    void this.effects.initialize({ includeCandle: false }).catch(() => controller.notify('像素特效素材未能载入，滑卡推演仍可继续。'));
     this.audio.playMusic('home');
-    this.lastFrameAt = Date.now();
     this.frameId = requestAnimationFrame(this.frame);
   }
 
@@ -406,6 +427,7 @@ export class SwipeRenderer {
       layout.updateViewPort({ x: rect.left, y: rect.top, width: viewport.width, height: viewport.height });
     }
     this.pendingRender = true;
+    this.compositeDirty = true;
   }
 
   private renderScene(layout: Layout, context: CanvasRenderingContext2D, scene: UiScene): void {
@@ -623,16 +645,23 @@ export class SwipeRenderer {
     this.floatingDeltas = active;
   }
 
-  private drawFeedbackProgressBar(context: CanvasRenderingContext2D): void {
-    if (!this.state.feedback) return;
-    const bar = this.overlayLayout.getElementById('feedbackProgressBar');
-    if (!bar) return;
-    const box = bar.layoutBox;
-    const ratio = Math.max(0, Math.min(1, this.retentionElapsedMs / Math.max(1, this.retentionDurationMs)));
-    context.save();
-    context.fillStyle = this.state.feedback.outcome.kind === 'peril' ? ink.accent : ink.text;
-    context.fillRect(box.absoluteX, box.absoluteY, Math.round(box.width * ratio), box.height);
-    context.restore();
+  private hasScrollMoved(): boolean {
+    let moved = false;
+    const check = (layout: Layout, scene: UiScene | null): void => {
+      if (!scene) return;
+      for (const id of scene.scrollIds) {
+        const el = layout.getElementById(id);
+        if (!(el instanceof ScrollView)) continue;
+        const prev = this.lastScrollTops.get(id);
+        if (prev !== el.scrollTop) {
+          this.lastScrollTops.set(id, el.scrollTop);
+          moved = true;
+        }
+      }
+    };
+    check(this.baseLayout, this.baseScene);
+    if (this.hasOverlayLayer()) check(this.overlayLayout, this.overlayScene);
+    return moved;
   }
 
   private reportVisibleSurfaces(): void {
@@ -659,21 +688,21 @@ export class SwipeRenderer {
   private readonly frame = (): void => {
     if (this.disposed) return;
     const now = Date.now();
-    const dt = Math.min(100, Math.max(0, now - this.lastFrameAt));
-    this.lastFrameAt = now;
 
     if (this.visible) {
-      // Advance result retention timer strictly on foreground visible time (§6.2)
-      if (this.state.feedback && !this.state.busy && !this.state.overlay) {
-        this.retentionElapsedMs += dt;
-        if (!this.retentionAutoAcked && this.retentionElapsedMs >= this.retentionDurationMs) {
-          this.retentionAutoAcked = true;
-          this.controller.ackFeedback(this.state.feedback.outcome.key);
-        }
-      }
+      let needsComposite = this.compositeDirty
+        || this.pendingRender
+        || this.pointerId !== null
+        || this.cardDrag !== null
+        || this.snapAnim !== null
+        || this.cardEnterAt > 0
+        || this.floatingDeltas.length > 0
+        || this.effects.hasActiveEffect(false);
 
       if (this.pendingRender) {
         this.pendingRender = false;
+        needsComposite = true;
+        this.lastScrollTops.clear();
         this.baseScene = this.view.base(this.state, this.height, this.safeTop, this.safeBottom);
         this.renderScene(this.baseLayout, this.baseContext, this.baseScene);
         this.homeIllustration = this.state.screen === 'home' ? this.baseLayout.getElementById('homeIllustration') : null;
@@ -697,60 +726,63 @@ export class SwipeRenderer {
         this.surfaceNeedsReport = true;
       }
 
-      const context = this.platform.context;
-      context.setTransform(this.platform.canvas.width / 750, 0, 0, this.platform.canvas.height / this.height, 0, 0);
-      context.clearRect(0, 0, 750, this.height);
-      context.drawImage(this.baseCanvas, 0, 0, 750, this.height);
+      if (this.hasScrollMoved()) needsComposite = true;
 
-      // Draw vector relic icons & custom base canvas slots
-      this.drawCustomSlots(context, this.baseLayout, this.view.getCustomSlots('base'));
+      if (needsComposite) {
+        this.compositeDirty = false;
+        const context = this.platform.context;
+        context.setTransform(this.platform.canvas.width / 750, 0, 0, this.platform.canvas.height / this.height, 0, 0);
+        context.clearRect(0, 0, 750, this.height);
+        context.drawImage(this.baseCanvas, 0, 0, 750, this.height);
 
-      if (this.homeIllustration && this.homeScroll) {
-        const box = this.homeIllustration.layoutBox;
-        const clip = this.homeScroll.layoutBox;
-        context.save();
-        context.beginPath();
-        context.rect(clip.absoluteX, clip.absoluteY, clip.width, clip.height);
-        context.clip();
-        this.homeBackdrop.draw(context, box.absoluteX, box.absoluteY, box.width, box.height);
-        context.restore();
-      }
+        // Draw vector relic icons & custom base canvas slots
+        this.drawCustomSlots(context, this.baseLayout, this.view.getCustomSlots('base'));
 
-      const activeCard = this.state.activeCard;
-      if (
-        this.state.screen === 'game'
-        && this.cardStageEl
-        && activeCard
-        && !this.state.feedback
-        && !this.state.run?.ended
-        && !this.state.run?.pendingRevive
-      ) {
-        const box = this.cardStageEl.layoutBox;
-        const drag = this.computeDragVisual(now, box.width);
-        drawActiveSwipeCard(
-          context,
-          { left: box.absoluteX, top: box.absoluteY, width: box.width, height: box.height },
-          activeCard,
-          drag,
-          this.cssScale,
-          this.art,
-          this.relicIcons,
-        );
-        this.drawDragStatPreview(context, drag);
-      }
-
-      this.effects.draw(context, 750, this.height - this.safeBottom, now, this.state.screen === 'game', false);
-
-      if (this.hasOverlayLayer()) {
-        context.drawImage(this.overlayCanvas, 0, 0, 750, this.height);
-        this.drawCustomSlots(context, this.overlayLayout, this.view.getCustomSlots('overlay'));
-        if (this.state.feedback) {
-          this.drawFeedbackProgressBar(context);
+        if (this.homeIllustration && this.homeScroll) {
+          const box = this.homeIllustration.layoutBox;
+          const clip = this.homeScroll.layoutBox;
+          context.save();
+          context.beginPath();
+          context.rect(clip.absoluteX, clip.absoluteY, clip.width, clip.height);
+          context.clip();
+          this.homeBackdrop.draw(context, box.absoluteX, box.absoluteY, box.width, box.height);
+          context.restore();
         }
+
+        const activeCard = this.state.activeCard;
+        if (
+          this.state.screen === 'game'
+          && this.cardStageEl
+          && activeCard
+          && !this.state.feedback
+          && !this.state.run?.ended
+          && !this.state.run?.pendingRevive
+        ) {
+          const box = this.cardStageEl.layoutBox;
+          const drag = this.computeDragVisual(now, box.width);
+          drawActiveSwipeCard(
+            context,
+            { left: box.absoluteX, top: box.absoluteY, width: box.width, height: box.height },
+            activeCard,
+            drag,
+            this.cssScale,
+            this.art,
+            this.relicIcons,
+          );
+          this.drawDragStatPreview(context, drag);
+        }
+
+        this.effects.draw(context, 750, this.height - this.safeBottom, now, this.state.screen === 'game', false);
+
+        if (this.hasOverlayLayer()) {
+          context.drawImage(this.overlayCanvas, 0, 0, 750, this.height);
+          this.drawCustomSlots(context, this.overlayLayout, this.view.getCustomSlots('overlay'));
+        }
+
+        this.drawFloatingDeltas(context, now);
+        this.drawFocus(context);
       }
 
-      this.drawFloatingDeltas(context, now);
-      this.drawFocus(context);
       this.reportVisibleSurfaces();
     }
     this.frameId = requestAnimationFrame(this.frame);
@@ -828,6 +860,7 @@ export class SwipeRenderer {
     const fb = this.feedbackButtonState;
     if (!fb) return;
     this.feedbackButtonState = null;
+    this.compositeDirty = true;
     const element = fb.layout.getElementById(fb.id + (fb.primary ? '_face' : ''));
     if (!element) return;
     if (fb.fill !== undefined) element.style.backgroundColor = fb.fill;
@@ -840,10 +873,14 @@ export class SwipeRenderer {
   private showButtonFeedback(action: UiAction | undefined, pressed: boolean): void {
     // Update L/R button hover/press preview on the active card & HUD
     if (!this.hasOverlayLayer() && !this.cardDrag) {
-      this.hoverPreviewSide =
+      const nextPreview: CardSide | null =
         action?.id === 'choiceLeftBtn' ? 'left'
         : action?.id === 'choiceRightBtn' ? 'right'
         : null;
+      if (this.hoverPreviewSide !== nextPreview) {
+        this.hoverPreviewSide = nextPreview;
+        this.compositeDirty = true;
+      }
     }
     if (this.feedbackButtonState?.id === action?.id && this.feedbackButtonState?.pressed === pressed) return;
     this.clearButtonFeedback();
@@ -853,6 +890,7 @@ export class SwipeRenderer {
     const element = layout.getElementById(action.id + (primary ? '_face' : ''));
     if (!element) return;
     this.feedbackButtonState = { layout, id: action.id, fill: element.style.backgroundColor, primary, pressed };
+    this.compositeDirty = true;
     element.style.backgroundColor = ink.sunSoft;
     if (primary && pressed && !this.reducedMotion?.matches) {
       element.style.left = Math.ceil(2 * this.cssScale);
@@ -861,6 +899,7 @@ export class SwipeRenderer {
   }
 
   private route(name: TouchName, event: TouchInput, point: Point): void {
+    this.compositeDirty = true;
     if (name === 'touchstart') {
       if (this.pointerId !== null) return;
       this.pointerId = point.id;
@@ -870,10 +909,6 @@ export class SwipeRenderer {
       this.pressX = point.x;
       this.pressY = point.y;
       this.showButtonFeedback(action, true);
-      if (action?.kind === 'range') {
-        this.rangeGesture = { action, id: point.id };
-        return;
-      }
       if (!action && this.isInsideCardStage(point)) {
         this.snapAnim = null;
         this.hoverPreviewSide = null;
@@ -920,14 +955,6 @@ export class SwipeRenderer {
       return;
     }
 
-    if (this.rangeGesture) {
-      if (name === 'touchend' || name === 'touchcancel') {
-        this.rangeGesture = null;
-        this.pointerId = null;
-      }
-      return;
-    }
-
     (this.hasOverlayLayer() ? this.overlayLayout : this.baseLayout).eventHandler(name)(event);
     if (
       name === 'touchmove'
@@ -943,8 +970,8 @@ export class SwipeRenderer {
   }
 
   private cancelPointer(): void {
+    this.compositeDirty = true;
     this.clearButtonFeedback();
-    this.rangeGesture = null;
     if (this.cardDrag && !this.reducedMotion?.matches && Math.abs(this.cardDrag.dx) > 4) {
       this.snapAnim = { startDx: this.cardDrag.dx, startDy: this.cardDrag.dy, startedAt: Date.now(), durationMs: 120 };
     }
@@ -958,14 +985,35 @@ export class SwipeRenderer {
       const host = globalThis as typeof globalThis & { wx?: WechatRuntimeInput; GameGlobal?: { wx?: WechatRuntimeInput } };
       const wx = host.wx ?? host.GameGlobal?.wx;
       if (!wx) throw new Error('微信触摸接口不可用。');
-      const bind = (name: TouchName): ((event: TouchInput) => void) => (event) => {
-        const touch =
+      const bind = (name: TouchName): ((event: RawWechatTouchEvent) => void) => (event) => {
+        const changed = Array.isArray(event?.changedTouches) ? event.changedTouches : [];
+        const active = Array.isArray(event?.touches) ? event.touches : [];
+        const raw =
           this.pointerId === null
-            ? event.changedTouches[0] ?? event.touches[0]
-            : event.changedTouches.find((item) => item.identifier === this.pointerId);
-        if (touch) {
-          this.route(name, event, { x: touch.clientX ?? touch.pageX, y: touch.clientY ?? touch.pageY, id: touch.identifier ?? 0 });
-        } else if (name === 'touchcancel' && event.changedTouches.length === 0) {
+            ? changed[0] ?? active[0]
+            : changed.find((item) => (item.identifier ?? 0) === this.pointerId);
+        if (raw) {
+          const x = raw.clientX ?? raw.pageX ?? 0;
+          const y = raw.clientY ?? raw.pageY ?? 0;
+          const id = raw.identifier ?? 0;
+          const timeStamp = raw.timeStamp || event?.timeStamp || Date.now();
+          // Normalize pageX/pageY so minigame-canvas-engine Layout.eventHandler & ScrollView never drop WeChat touches.
+          const normalized = {
+            identifier: id,
+            pageX: raw.pageX ?? x,
+            pageY: raw.pageY ?? y,
+            clientX: raw.clientX ?? x,
+            clientY: raw.clientY ?? y,
+            timeStamp,
+          };
+          const normalizedEvent: TouchInput = {
+            type: name,
+            timeStamp,
+            touches: name === 'touchend' || name === 'touchcancel' ? [] : [normalized],
+            changedTouches: [normalized],
+          };
+          this.route(name, normalizedEvent, { x, y, id });
+        } else if (name === 'touchcancel' && changed.length === 0) {
           this.cancelPointer();
         }
       };
@@ -1037,6 +1085,7 @@ export class SwipeRenderer {
       const scroll = id ? layout.getElementById(id) : null;
       if (!(scroll instanceof ScrollView)) return;
       scroll.scrollTo(0, Math.max(0, scroll.scrollTop + event.deltaY * 750 / this.platform.getViewport().width), false);
+      this.compositeDirty = true;
       event.preventDefault();
     };
     const blur = (): void => {
@@ -1198,9 +1247,13 @@ export class SwipeRenderer {
         element.id = id;
         element.addEventListener('focus', () => {
           this.focusId = action.id;
+          this.compositeDirty = true;
         });
         element.addEventListener('blur', () => {
-          if (this.focusId === action.id) this.focusId = null;
+          if (this.focusId === action.id) {
+            this.focusId = null;
+            this.compositeDirty = true;
+          }
         });
         this.semanticActions.append(element);
       }

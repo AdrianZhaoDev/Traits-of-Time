@@ -51,12 +51,28 @@ export class PixelEffects {
     });
   }
 
-  initialize(): Promise<void> {
+  initialize(options: { includeCandle?: boolean } = {}): Promise<void> {
     if (this.disposed) return Promise.resolve();
+    const includeCandle = options.includeCandle ?? true;
     if (!this.initialization) {
-      this.initialization = Promise.all(this.layers.map((layer) => this.loadLayer(layer))).then(() => undefined);
+      const targetLayers = includeCandle ? this.layers : this.layers.filter((layer) => layer.name !== "candle");
+      this.initialization = Promise.all(targetLayers.map((layer) => this.loadLayer(layer))).then(() => undefined);
     }
     return this.initialization;
+  }
+
+  hasActiveEffect(showCandle = false): boolean {
+    if (this.disposed || !this.visible) return false;
+    const reduced = this.motionPreference?.matches ?? false;
+    for (const layer of this.layers) {
+      if (!layer.loaded || !layer.image) continue;
+      if (layer.name === "candle") {
+        if (showCandle && !reduced) return true;
+      } else if (!reduced && layer.elapsed >= 0) {
+        return true;
+      }
+    }
+    return false;
   }
 
   play(name: EffectName, anchor?: { x: number; y: number }): void {

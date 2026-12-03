@@ -14,10 +14,10 @@
     "left": {
       "label": "接过九门差事",
       "delta": {
-        "physique": -5,
+        "physique": -11,
         "silver": 2,
         "network": -2,
-        "authority": 8
+        "authority": 11
       },
       "resultText": "九门把路清出来了。第十份差事是替他们把账也结了。"
     },
@@ -25,9 +25,9 @@
       "label": "认领一扇门",
       "delta": {
         "physique": 2,
-        "silver": -5,
+        "silver": -11,
         "network": 1,
-        "authority": 5
+        "authority": 8
       },
       "resultText": "你把牌子往门上一挂，另外八门都觉得能照抄。"
     },
@@ -90,16 +90,16 @@
       "label": "当天补足粮",
       "delta": {
         "physique": -3,
-        "silver": -9,
-        "network": 4
+        "silver": -15,
+        "network": 10
       },
       "resultText": "各家只出了半捧，你买齐以后多出七个空袋。"
     },
     "right": {
       "label": "拼车凑杂粮",
       "delta": {
-        "physique": 4,
-        "silver": -6,
+        "physique": 10,
+        "silver": -12,
         "network": -3,
         "authority": 2
       },
@@ -160,8 +160,8 @@
     "left": {
       "label": "抢着背种走",
       "delta": {
-        "physique": -20,
-        "silver": 5,
+        "physique": -22,
+        "silver": 11,
         "network": 1,
         "authority": -3
       },
@@ -170,10 +170,10 @@
     "right": {
       "label": "守到头锅开",
       "delta": {
-        "physique": -17,
-        "silver": -4,
+        "physique": -22,
+        "silver": -10,
         "network": 3,
-        "authority": 4
+        "authority": 7
       },
       "resultText": "锅上汽了，管事把两袋留种粮也托给你守。"
     },
@@ -252,9 +252,9 @@
     "left": {
       "label": "接满街转抄",
       "delta": {
-        "physique": -4,
+        "physique": -10,
         "silver": 3,
-        "network": 21,
+        "network": 22,
         "authority": -2
       },
       "resultText": "你收了七处抄费。从此七条街都说你那里还有后文。"
@@ -263,9 +263,9 @@
       "label": "代领串门问讯",
       "delta": {
         "physique": 2,
-        "silver": -5,
-        "network": 18,
-        "authority": 4
+        "silver": -11,
+        "network": 22,
+        "authority": 7
       },
       "resultText": "问完是同一张纸。七户留了门牌，说下次也不用另找人。"
     },
@@ -328,8 +328,8 @@
       "label": "联名包新泊点",
       "delta": {
         "physique": -3,
-        "silver": 6,
-        "authority": -18
+        "silver": 12,
+        "authority": -22
       },
       "resultText": "定钱收着了，三位经手人都要你从原批文上划名。",
       "risk": {
@@ -350,10 +350,10 @@
     "right": {
       "label": "花工夫改渡单",
       "delta": {
-        "physique": -6,
-        "silver": -4,
+        "physique": -12,
+        "silver": -10,
         "network": 3,
-        "authority": -15
+        "authority": -21
       },
       "resultText": "新纸写够了，最后补了一张不许再拿旧章来的告示。"
     },
@@ -415,8 +415,8 @@
     "left": {
       "label": "包两院跑腿",
       "delta": {
-        "physique": 20,
-        "silver": -5,
+        "physique": 22,
+        "silver": -11,
         "network": 2
       },
       "resultText": "饭比回执先送到；下一班说你腿这么快，干脆不来了。"
@@ -424,7 +424,7 @@
     "right": {
       "label": "认四门值班",
       "delta": {
-        "physique": 17,
+        "physique": 22,
         "silver": 2,
         "network": -3,
         "authority": 3
@@ -508,19 +508,19 @@
       "label": "暂挂歇业牌",
       "delta": {
         "physique": 2,
-        "silver": 4,
-        "network": -20,
-        "authority": -4
+        "silver": 10,
+        "network": -22,
+        "authority": -10
       },
       "resultText": "有了闲工夫盘账，碰面的人却都问你是不是搬家了。"
     },
     "right": {
       "label": "重抄不留署名",
       "delta": {
-        "physique": -4,
+        "physique": -10,
         "silver": -3,
-        "network": -17,
-        "authority": 4
+        "network": -22,
+        "authority": 7
       },
       "resultText": "纸是明白了，大家说字这么工整，定是衙门自己写的。"
     },
@@ -582,8 +582,8 @@
     "left": {
       "label": "接满渡口定钱",
       "delta": {
-        "physique": -4,
-        "silver": 21,
+        "physique": -10,
+        "silver": 22,
         "network": 3,
         "authority": -3
       },
@@ -593,9 +593,9 @@
       "label": "先验定钱开船",
       "delta": {
         "physique": 1,
-        "silver": 18,
-        "network": -5,
-        "authority": 4
+        "silver": 22,
+        "network": -11,
+        "authority": 7
       },
       "resultText": "车上的账认齐了，岸边还站着只买过号、没带票的一拨。"
     },
@@ -654,9 +654,9 @@
     "left": {
       "label": "只卖这一穗",
       "delta": {
-        "physique": -17,
-        "silver": 17,
-        "network": 17,
+        "physique": -18,
+        "silver": 15,
+        "network": 18,
         "authority": 8
       },
       "resultText": "今儿只收了一穗的钱，粮商把满街等货的退单都给你了。",
@@ -670,9 +670,9 @@
     "right": {
       "label": "印粮券收订",
       "delta": {
-        "physique": -17,
-        "silver": 17,
-        "network": 17,
+        "physique": -15,
+        "silver": 18,
+        "network": 15,
         "authority": -8
       },
       "resultText": "账上银粮多了。你亲手写了凭粮券随时兑全城，不限门店。",
@@ -787,10 +787,10 @@
     "left": {
       "label": "改收看渠门票",
       "delta": {
-        "physique": -18,
-        "silver": -17,
-        "network": 8,
-        "authority": 17
+        "physique": -19,
+        "silver": 18,
+        "network": 6,
+        "authority": 19
       },
       "resultText": "来看渠的挤满田埂，邻地终于借了个碗，专量你分到多少毛毛雨。"
     },
@@ -798,9 +798,9 @@
       "label": "花钱把渠分开",
       "delta": {
         "physique": -18,
-        "silver": -17,
-        "network": -8,
-        "authority": 17
+        "silver": 19,
+        "network": -6,
+        "authority": 18
       },
       "resultText": "两垄各有一条水线。乡邻说玉米那条得挂个禁止续杯。"
     },
@@ -883,20 +883,20 @@
     "left": {
       "label": "收钱只卖一穗",
       "delta": {
-        "physique": -5,
-        "silver": 4,
-        "network": -4,
-        "authority": 4
+        "physique": -7,
+        "silver": 6,
+        "network": 7,
+        "authority": -5
       },
       "resultText": "一穗走了，没买到的人把你举粮的那只手记到冷脸掌柜榜上。"
     },
     "right": {
       "label": "两家各留半穗",
       "delta": {
-        "physique": 5,
-        "silver": 4,
-        "network": -4,
-        "authority": 4
+        "physique": -6,
+        "silver": 7,
+        "network": 6,
+        "authority": 5
       },
       "resultText": "两家平分了半穗。回去都嫌另一半看着比自己那半大。"
     },
@@ -932,9 +932,9 @@
     "left": {
       "label": "摘印还给书吏",
       "delta": {
-        "physique": -17,
+        "physique": -18,
         "silver": -9,
-        "network": 17,
+        "network": 15,
         "authority": 17
       },
       "resultText": "公印摘了下来，书吏硬给你那只袖口也留了一张交接单。",
@@ -948,10 +948,10 @@
     "right": {
       "label": "挂印当招牌",
       "delta": {
-        "physique": -17,
+        "physique": -15,
         "silver": 7,
-        "network": 17,
-        "authority": 17
+        "network": 18,
+        "authority": 14
       },
       "resultText": "门口果然来人。书吏提醒：落了你的名，验收得本人到。",
       "injectCardIds": [
@@ -1065,9 +1065,9 @@
     "left": {
       "label": "开摊卖猜壳票",
       "delta": {
-        "physique": -17,
-        "silver": 7,
-        "network": 17,
+        "physique": 19,
+        "silver": 6,
+        "network": -19,
         "authority": -18
       },
       "resultText": "来猜珊瑚的人把票买完，最先猜对的反倒去买了锦盒。"
@@ -1075,10 +1075,10 @@
     "right": {
       "label": "花钱赎回空壳",
       "delta": {
-        "physique": -17,
-        "silver": -9,
-        "network": 17,
-        "authority": -18
+        "physique": 18,
+        "silver": -6,
+        "network": -18,
+        "authority": -19
       },
       "resultText": "壳回来了。鉴家的估价还贴在墙上，真有人出钱买那张纸。"
     },
@@ -1202,20 +1202,20 @@
     "left": {
       "label": "按裂纹单独收票",
       "delta": {
-        "physique": -17,
-        "silver": 7,
-        "network": 18,
-        "authority": 17
+        "physique": -18,
+        "silver": 18,
+        "network": -19,
+        "authority": 6
       },
       "resultText": "人真来看裂纹了，原先谈好的插花价倒没一个人记得。"
     },
     "right": {
       "label": "把背面转给客人",
       "delta": {
-        "physique": -17,
-        "silver": -9,
-        "network": 18,
-        "authority": 17
+        "physique": -19,
+        "silver": 19,
+        "network": -18,
+        "authority": -6
       },
       "resultText": "价当场降下来。新买主说不是嫌缝，是家里没一面空墙。"
     },
@@ -1250,10 +1250,10 @@
     "left": {
       "label": "请鸡来对脚印",
       "delta": {
-        "physique": -4,
-        "silver": 4,
-        "network": 4,
-        "authority": 4
+        "physique": 7,
+        "silver": -6,
+        "network": -7,
+        "authority": 5
       },
       "resultText": "鸡踩得分毫不差。巡丁把核对费当成了请顾问的订钱。",
       "injectCardIds": [
@@ -1266,10 +1266,10 @@
     "right": {
       "label": "先给巡丁递灯",
       "delta": {
-        "physique": -4,
-        "silver": -6,
-        "network": 4,
-        "authority": 4
+        "physique": 6,
+        "silver": -7,
+        "network": -6,
+        "authority": -5
       },
       "resultText": "巡丁接过灯心一亮。墙上那道鸡影比他先站了起来。",
       "injectCardIds": [
@@ -1404,9 +1404,9 @@
           "op": "compare",
           "field": "network",
           "comparator": "gte",
-          "value": 70
+          "value": 65
         },
-        "chancePct": 24,
+        "chancePct": 32,
         "deathId": "D_BANDIT",
         "warning": "熟客太多，旧单没结便揽全班，同行可能撤下代言牌。",
         "failureText": "同行拿着老收据来，灯油行把你的名牌摘掉，逐家对单。",
@@ -1447,7 +1447,7 @@
         "physique": -13,
         "silver": -11,
         "network": -8,
-        "authority": 15
+        "authority": 13
       },
       "resultText": "队走对了。五个做箭头的人要你给第六条也起个名。",
       "risk": {
@@ -1456,9 +1456,9 @@
           "op": "compare",
           "field": "physique",
           "comparator": "lte",
-          "value": 30
+          "value": 35
         },
-        "chancePct": 18,
+        "chancePct": 26,
         "deathId": "D_MOD_FLASHLIGHT_MISSTEP",
         "warning": "体魄低时接整队，跟不上就可能被换掉。",
         "failureText": "队伍先到了，管事把领队牌留给当先的脚夫。",
@@ -1471,7 +1471,7 @@
         "physique": -17,
         "silver": -17,
         "network": 8,
-        "authority": 17
+        "authority": 15
       },
       "resultText": "路图上的第六条叫「别走这条」，你少背五支木箭。"
     },
@@ -1506,10 +1506,10 @@
     "left": {
       "label": "认一班提灯外快",
       "delta": {
-        "physique": -18,
-        "silver": 17,
-        "network": 17,
-        "authority": 8
+        "physique": -19,
+        "silver": 18,
+        "network": -19,
+        "authority": 6
       },
       "resultText": "领了灯钱，收据上注明赠送灯油一滴也没有。"
     },
@@ -1517,9 +1517,9 @@
       "label": "换回纸灯笼",
       "delta": {
         "physique": -18,
-        "silver": 17,
-        "network": 17,
-        "authority": -8
+        "silver": 19,
+        "network": -18,
+        "authority": -6
       },
       "resultText": "巡丁把油账补齐了，还给不上油的那只灯印了张休息牌。"
     },
@@ -1554,10 +1554,10 @@
     "left": {
       "label": "替缺口送一勺",
       "delta": {
-        "physique": 4,
-        "silver": -4,
-        "network": 5,
-        "authority": -4
+        "physique": -5,
+        "silver": 7,
+        "network": -6,
+        "authority": -7
       },
       "resultText": "客人喝完了，伙计举着缺口说可以再盖一个会员孔。",
       "injectCardIds": [
@@ -1570,10 +1570,10 @@
     "right": {
       "label": "给碗换一条边",
       "delta": {
-        "physique": 4,
-        "silver": -4,
-        "network": -5,
-        "authority": -4
+        "physique": 5,
+        "silver": 6,
+        "network": -7,
+        "authority": -6
       },
       "resultText": "你收了补口钱，掌柜临时给三个旧客制了纸券。",
       "injectCardIds": [
@@ -1707,9 +1707,9 @@
           "op": "compare",
           "field": "physique",
           "comparator": "lte",
-          "value": 30
+          "value": 35
         },
-        "chancePct": 24,
+        "chancePct": 32,
         "deathId": "D_EPIDEMIC",
         "warning": "体魄低时连包三班，叫号轮次可能被交给别人。",
         "failureText": "领班让下一班值守接走你的号册，费单到此为止。",
@@ -1801,9 +1801,9 @@
           "op": "compare",
           "field": "silver",
           "comparator": "gte",
-          "value": 74
+          "value": 69
         },
-        "chancePct": 18,
+        "chancePct": 26,
         "deathId": "D_FREEZING",
         "warning": "银粮太满再接整铺，押钱与席位可能对不上。",
         "failureText": "多印的席号被撤了，你的铺牌和退票箱一道送回来。",
@@ -1816,7 +1816,7 @@
         "physique": 17,
         "silver": -17,
         "network": 8,
-        "authority": 17
+        "authority": 15
       },
       "resultText": "拿到了位，掌柜指着风口说这是他新封的观景座。"
     }
@@ -1837,7 +1837,7 @@
         "physique": 8,
         "silver": -17,
         "network": 17,
-        "authority": 17
+        "authority": 15
       },
       "resultText": "一拨办完了。剩下的说不急退，先排个新开张的号。"
     },
@@ -1847,7 +1847,7 @@
         "physique": -8,
         "silver": -11,
         "network": 12,
-        "authority": 16
+        "authority": 14
       },
       "resultText": "掌柜付了跑单钱，旧住客已经开始把隔壁客栈的单递来。",
       "risk": {
@@ -1856,9 +1856,9 @@
           "op": "compare",
           "field": "authority",
           "comparator": "gte",
-          "value": 72
+          "value": 67
         },
-        "chancePct": 20,
+        "chancePct": 28,
         "deathId": "D_FAM_END_HOUSE_FIRE",
         "warning": "官威高时连签，别店的旧单也可能挤进来。",
         "failureText": "兑付越过了原订册，掌柜收走你的柜台牌，请经手人分开退。",
@@ -1938,9 +1938,9 @@
           "op": "compare",
           "field": "silver",
           "comparator": "lte",
-          "value": 24
+          "value": 29
         },
-        "chancePct": 24,
+        "chancePct": 32,
         "deathId": "D_MOD_CORN_HUNGER",
         "warning": "眼下银粮不够，先订明年可能无法应付今天的饭钱。",
         "failureText": "账房把优先单退给你，只留了一张今天的空收据。",
@@ -1953,7 +1953,7 @@
         "physique": 17,
         "silver": -9,
         "network": -17,
-        "authority": 17
+        "authority": 15
       },
       "resultText": "这顿有了着落。账户少一笔，隔壁说共用一次灶就够。"
     }
@@ -1993,9 +1993,9 @@
           "op": "compare",
           "field": "authority",
           "comparator": "gte",
-          "value": 70
+          "value": 65
         },
-        "chancePct": 18,
+        "chancePct": 26,
         "deathId": "D_CRISIS",
         "warning": "官威太高时全接，新款旧牌都找你，摊位可能被收回。",
         "failureText": "签出的招牌位超出木架数，书吏把总招牌收走重新编号。",
@@ -2016,20 +2016,20 @@
     "left": {
       "label": "把井绳顺路代卖",
       "delta": {
-        "physique": -5,
-        "silver": 4,
-        "network": -4,
-        "authority": -4
+        "physique": 5,
+        "silver": -7,
+        "network": 6,
+        "authority": 7
       },
       "resultText": "工钱按丈发了，最后一丈由没在井边的人远程认领。"
     },
     "right": {
       "label": "另放一整条新绳",
       "delta": {
-        "physique": 5,
-        "silver": 4,
-        "network": -4,
-        "authority": -4
+        "physique": -5,
+        "silver": -6,
+        "network": 7,
+        "authority": 6
       },
       "resultText": "绳够长了。店家还想把旧绳没落底的那寸折价回收。"
     }
@@ -2048,10 +2048,10 @@
     "left": {
       "label": "当场开三家账",
       "delta": {
-        "physique": -5,
-        "silver": -4,
-        "network": 4,
-        "authority": -4
+        "physique": -7,
+        "silver": 5,
+        "network": -6,
+        "authority": 7
       },
       "resultText": "三家愿意补差价，前提是这只鸭每天给各自答一声到。",
       "injectCardIds": [
@@ -2064,10 +2064,10 @@
     "right": {
       "label": "只留一张工票",
       "delta": {
-        "physique": 5,
-        "silver": -4,
-        "network": 4,
-        "authority": -4
+        "physique": -6,
+        "silver": -5,
+        "network": -7,
+        "authority": 6
       },
       "resultText": "它啄住一张不松口。三家只好先争各自在哪一声里上班。",
       "injectCardIds": [
@@ -2179,20 +2179,20 @@
     "left": {
       "label": "请人补售过鹅票",
       "delta": {
-        "physique": 4,
-        "silver": 4,
-        "network": 5,
-        "authority": -4
+        "physique": 7,
+        "silver": -5,
+        "network": 6,
+        "authority": -7
       },
       "resultText": "鹅交得起票，账桌给它补了个同行亲友位。"
     },
     "right": {
       "label": "拿钱把两边换回",
       "delta": {
-        "physique": 4,
-        "silver": 4,
-        "network": -5,
-        "authority": -4
+        "physique": 6,
+        "silver": 5,
+        "network": 7,
+        "authority": -6
       },
       "resultText": "人换到座了。鹅照旧站在票台上，把下趟乘客挨个验过。"
     }
@@ -2210,20 +2210,20 @@
     "left": {
       "label": "来回扛板子收费",
       "delta": {
-        "physique": -4,
-        "silver": 4,
-        "network": -4,
-        "authority": 4
+        "physique": -6,
+        "silver": 7,
+        "network": -5,
+        "authority": -7
       },
       "resultText": "排队钱到账，最后的熟客翻出一张椅票，说两只脚也是会员。"
     },
     "right": {
       "label": "从旁巷绕着走",
       "delta": {
-        "physique": -4,
-        "silver": -6,
-        "network": -4,
-        "authority": 4
+        "physique": -7,
+        "silver": 6,
+        "network": 5,
+        "authority": -6
       },
       "resultText": "你带人绕过去，摊主隔着水洼宣布下一条巷也属续约范围。"
     }
@@ -2272,20 +2272,20 @@
     "left": {
       "label": "卖一回澄清票",
       "delta": {
-        "physique": -4,
-        "silver": 4,
-        "network": -5,
-        "authority": -4
+        "physique": 6,
+        "silver": 7,
+        "network": 5,
+        "authority": -7
       },
       "resultText": "来听的人付了钱，散场时只记住了盐摊两个字。"
     },
     "right": {
       "label": "挨摊请人辟谣",
       "delta": {
-        "physique": -4,
-        "silver": 4,
-        "network": 5,
-        "authority": -4
+        "physique": 7,
+        "silver": 6,
+        "network": -5,
+        "authority": -6
       },
       "resultText": "八家齐声说不歇，掌柜叹口气，照进度真的得歇一天。"
     }
@@ -2304,20 +2304,20 @@
     "left": {
       "label": "站案上称公道",
       "delta": {
-        "physique": -4,
-        "silver": 4,
-        "network": -4,
-        "authority": 4
+        "physique": -7,
+        "silver": 6,
+        "network": 7,
+        "authority": -5
       },
       "resultText": "你按人站的一侧读秤，赢下的那家说以后公平都这么称。"
     },
     "right": {
       "label": "叫大家退秤再买",
       "delta": {
-        "physique": -4,
-        "silver": -6,
-        "network": -4,
-        "authority": 4
+        "physique": -6,
+        "silver": 7,
+        "network": 6,
+        "authority": 5
       },
       "resultText": "多退了一只本来没卖的砣。三家约好明天各找一台真秤。"
     },
@@ -2352,20 +2352,20 @@
     "left": {
       "label": "收进伞里放晴钱",
       "delta": {
-        "physique": -5,
-        "silver": 4,
-        "network": 4,
-        "authority": -4
+        "physique": 7,
+        "silver": -6,
+        "network": -7,
+        "authority": 5
       },
       "resultText": "钱归你，伞商让你给下一场雨也先写个有效期。"
     },
     "right": {
       "label": "收回伞退清押钱",
       "delta": {
-        "physique": 5,
-        "silver": 4,
-        "network": 4,
-        "authority": -4
+        "physique": 6,
+        "silver": -7,
+        "network": -6,
+        "authority": -5
       },
       "resultText": "押钱该退的退了，伞商笑称这次是太阳替他退货。"
     }
@@ -2384,10 +2384,10 @@
     "left": {
       "label": "派人去两门报信",
       "delta": {
-        "physique": 4,
-        "silver": -4,
-        "network": 4,
-        "authority": 5
+        "physique": -5,
+        "silver": 7,
+        "network": -6,
+        "authority": -7
       },
       "resultText": "两边都听清了。两个门房各抄走一张，说要先发。",
       "injectCardIds": [
@@ -2400,10 +2400,10 @@
     "right": {
       "label": "换回旧招牌",
       "delta": {
-        "physique": 4,
-        "silver": -4,
-        "network": 4,
-        "authority": -5
+        "physique": 5,
+        "silver": 6,
+        "network": -7,
+        "authority": -6
       },
       "resultText": "旧牌看着眼熟，新旧各招来一拨，正好在门口碰到。",
       "injectCardIds": [
@@ -2564,20 +2564,20 @@
     "left": {
       "label": "把两本账贴同一页",
       "delta": {
-        "physique": -8,
-        "silver": 18,
-        "network": -18,
-        "authority": 17
+        "physique": -4,
+        "silver": 9,
+        "network": -5,
+        "authority": 6
       },
       "resultText": "天下头一份账贴展开比仓门宽，掌柜还想把门算成货。"
     },
     "right": {
       "label": "另开一本退账册",
       "delta": {
-        "physique": 8,
-        "silver": 18,
-        "network": -18,
-        "authority": 17
+        "physique": 7,
+        "silver": -5,
+        "network": 6,
+        "authority": -5
       },
       "resultText": "多收的被记进去。伙计问这一本能不能也并入库存。"
     },
@@ -2597,20 +2597,20 @@
     "left": {
       "label": "当众按原数退",
       "delta": {
-        "physique": -18,
-        "silver": 18,
-        "network": 17,
-        "authority": -8
+        "physique": 7,
+        "silver": -5,
+        "network": 6,
+        "authority": -5
       },
       "resultText": "一户领完就走，掌柜手伸到一半，没处再退第二次。"
     },
     "right": {
       "label": "再核一次拿墨钱",
       "delta": {
-        "physique": -18,
-        "silver": 18,
-        "network": 17,
-        "authority": 8
+        "physique": -4,
+        "silver": 9,
+        "network": -5,
+        "authority": 6
       },
       "resultText": "账一分不差了，诊完账的算筹又被当新货点了一遍。"
     },
@@ -2670,20 +2670,20 @@
     "left": {
       "label": "替两队各写一套",
       "delta": {
-        "physique": -17,
-        "silver": 8,
-        "network": 17,
-        "authority": -18
+        "physique": -4,
+        "silver": 7,
+        "network": 6,
+        "authority": -5
       },
       "resultText": "饭单终于不夹在号牌里。伙计试着把两张单合在一个夹子上。"
     },
     "right": {
       "label": "另雇送饭人勤跑",
       "delta": {
-        "physique": -17,
-        "silver": -8,
-        "network": 17,
-        "authority": -18
+        "physique": 9,
+        "silver": -5,
+        "network": -5,
+        "authority": 6
       },
       "resultText": "郎中管号码，饭铺管菜名。最忙的伙计被喊了两个姓。"
     },
@@ -2703,20 +2703,20 @@
     "left": {
       "label": "分开两家的号牌",
       "delta": {
-        "physique": -18,
-        "silver": 8,
-        "network": -17,
-        "authority": -17
+        "physique": 8,
+        "silver": -4,
+        "network": -5,
+        "authority": 6
       },
       "resultText": "饭贴菜名以后，再没有人代收夹在碗底的候诊条。"
     },
     "right": {
       "label": "给送饭添一桌钱",
       "delta": {
-        "physique": -18,
-        "silver": -8,
-        "network": -17,
-        "authority": -17
+        "physique": -4,
+        "silver": 8,
+        "network": 6,
+        "authority": -5
       },
       "resultText": "饭卖对了桌，伙计想留最后一份给今晚的叫号人。"
     },
@@ -2736,20 +2736,20 @@
     "left": {
       "label": "到门外验门闩",
       "delta": {
-        "physique": -8,
-        "silver": -16,
-        "network": 17,
-        "authority": -18
+        "physique": -4,
+        "silver": 8,
+        "network": 6,
+        "authority": -5
       },
       "resultText": "木匠一听也行，问能不能把屋里的活统统移到门外验。"
     },
     "right": {
       "label": "雇人换闩再照门",
       "delta": {
-        "physique": 8,
-        "silver": -16,
-        "network": 17,
-        "authority": -18
+        "physique": 9,
+        "silver": -5,
+        "network": -5,
+        "authority": 6
       },
       "resultText": "门能动了，雕花被单独递交，验收员只看得见它。"
     },
@@ -2769,20 +2769,20 @@
     "left": {
       "label": "上前只验胶缝",
       "delta": {
-        "physique": 17,
-        "silver": 8,
-        "network": 17,
-        "authority": -18
+        "physique": 7,
+        "silver": -5,
+        "network": 6,
+        "authority": -5
       },
       "resultText": "缝太细，验收工给看缝的人添了三个新的签字栏。"
     },
     "right": {
       "label": "请他自己站进去",
       "delta": {
-        "physique": 17,
-        "silver": -8,
-        "network": 17,
-        "authority": -18
+        "physique": -4,
+        "silver": 8,
+        "network": -5,
+        "authority": 6
       },
       "resultText": "全员签完，第一盏灯被郑重锁进了验收员自己的柜。"
     },
@@ -2801,20 +2801,20 @@
     "left": {
       "label": "重新称每勺余粮",
       "delta": {
-        "physique": -17,
-        "silver": 19,
-        "network": 8,
-        "authority": 17
+        "physique": -4,
+        "silver": 9,
+        "network": -5,
+        "authority": 6
       },
       "resultText": "余粮多出一把，正好真有人带了口袋跟着数勺。"
     },
     "right": {
       "label": "拿钱买个整碗量",
       "delta": {
-        "physique": -17,
-        "silver": 19,
-        "network": -8,
-        "authority": 17
+        "physique": 8,
+        "silver": -5,
+        "network": 6,
+        "authority": -5
       },
       "resultText": "新碗很整，经手人才想起旧标准其实按缺掉多少量。"
     },
@@ -2834,20 +2834,20 @@
     "left": {
       "label": "给碗单挂一张价",
       "delta": {
-        "physique": -17,
-        "silver": -17,
-        "network": -8,
-        "authority": -17
+        "physique": 7,
+        "silver": 8,
+        "network": -5,
+        "authority": -5
       },
       "resultText": "碗没卖出，旁边的照着它画了三张来卖。"
     },
     "right": {
       "label": "添米只留一班人",
       "delta": {
-        "physique": -17,
-        "silver": -17,
-        "network": 8,
-        "authority": -17
+        "physique": -5,
+        "silver": -5,
+        "network": 6,
+        "authority": 6
       },
       "resultText": "夜摊重新飘香，旧碗被贴成别替它接着加戏。"
     },
@@ -2867,20 +2867,20 @@
     "left": {
       "label": "按门板收柜台钱",
       "delta": {
-        "physique": 17,
-        "silver": 19,
-        "network": -8,
-        "authority": -17
+        "physique": -4,
+        "silver": 9,
+        "network": -5,
+        "authority": 6
       },
       "resultText": "柜台卖成了两份。掌柜还缺一张门板来证明真的打烊。"
     },
     "right": {
       "label": "把门板赎回来",
       "delta": {
-        "physique": 17,
-        "silver": 19,
-        "network": 8,
-        "authority": -17
+        "physique": 8,
+        "silver": -5,
+        "network": 6,
+        "authority": -5
       },
       "resultText": "门安好了，客人抱着秤看木板，问下次开摊是哪天。"
     },
@@ -2940,20 +2940,20 @@
     "left": {
       "label": "专门开一场答疑",
       "delta": {
-        "physique": -17,
-        "silver": 19,
-        "network": -17,
-        "authority": -8
+        "physique": -4,
+        "silver": 7,
+        "network": 6,
+        "authority": -5
       },
       "resultText": "第一个问题是米，剩下的全是门把手能不能搭售。"
     },
     "right": {
       "label": "把门板按回门框",
       "delta": {
-        "physique": -17,
-        "silver": 19,
-        "network": -17,
-        "authority": 8
+        "physique": 9,
+        "silver": -5,
+        "network": -5,
+        "authority": 6
       },
       "resultText": "门合过一次，大家终于认出这是铺门，不是挂起来的柜台。"
     },
@@ -2974,20 +2974,20 @@
     "left": {
       "label": "去店里挨张销账",
       "delta": {
-        "physique": -4,
-        "silver": 4,
-        "network": 5,
-        "authority": -4
+        "physique": 5,
+        "silver": -7,
+        "network": 6,
+        "authority": 7
       },
       "resultText": "纸上划完九张。最后一张是伙计买算盘时欠你的。"
     },
     "right": {
       "label": "先按欠条压一笔",
       "delta": {
-        "physique": -4,
-        "silver": 4,
-        "network": -5,
-        "authority": -4
+        "physique": -5,
+        "silver": -6,
+        "network": 7,
+        "authority": 6
       },
       "resultText": "钱在匣里真响了。掌柜说这回总算不是算盘响。"
     },
@@ -3065,20 +3065,20 @@
     "left": {
       "label": "先把半只船拍卖",
       "delta": {
-        "physique": -5,
-        "silver": -4,
-        "network": 4,
-        "authority": 4
+        "physique": -7,
+        "silver": 5,
+        "network": -6,
+        "authority": 7
       },
       "resultText": "押钱收了，船夫要求你写清卖的是前船头还是后船尾。"
     },
     "right": {
       "label": "雇抄手重排整号",
       "delta": {
-        "physique": 5,
-        "silver": -4,
-        "network": 4,
-        "authority": 4
+        "physique": -6,
+        "silver": -5,
+        "network": -7,
+        "authority": 6
       },
       "resultText": "三趟叫齐都上稳。最早看见半只号的人没忘记来退钱。"
     },
@@ -3115,9 +3115,9 @@
     "left": {
       "label": "按绳结拨掉重账",
       "delta": {
-        "physique": 17,
-        "silver": -9,
-        "network": -17,
+        "physique": 19,
+        "silver": -6,
+        "network": -18,
         "authority": 18
       },
       "resultText": "高粱回到该有的数，最有钱的那根绳被老板另起了一本账。"
@@ -3125,10 +3125,10 @@
     "right": {
       "label": "接一间仓计数单",
       "delta": {
-        "physique": 17,
-        "silver": 7,
-        "network": -17,
-        "authority": 18
+        "physique": 18,
+        "silver": 6,
+        "network": -19,
+        "authority": 19
       },
       "resultText": "领了点数钱，账尾单列你的名字，接手也要先打五个结。"
     },
@@ -3164,20 +3164,20 @@
     "left": {
       "label": "收押钱把碗转赁",
       "delta": {
-        "physique": 4,
-        "silver": 4,
-        "network": 5,
-        "authority": -4
+        "physique": 7,
+        "silver": -5,
+        "network": 6,
+        "authority": -7
       },
       "resultText": "租碗的人用完要还，掌柜突然问还碗怎可不还匣。"
     },
     "right": {
       "label": "买走完整碗摆汤",
       "delta": {
-        "physique": 4,
-        "silver": 4,
-        "network": -5,
-        "authority": -4
+        "physique": 6,
+        "silver": 5,
+        "network": 7,
+        "authority": -6
       },
       "resultText": "汤进了碗，今儿最先问能不能分装的是掌柜自己。"
     },
@@ -3254,10 +3254,10 @@
     "left": {
       "label": "带着碗补一圈章",
       "delta": {
-        "physique": -18,
-        "silver": 18,
+        "physique": -19,
+        "silver": 19,
         "network": -18,
-        "authority": 8
+        "authority": 6
       },
       "resultText": "章盖完，勺都有自己的出入条，原碗还是没处盖。"
     },
@@ -3266,8 +3266,8 @@
       "delta": {
         "physique": -18,
         "silver": 18,
-        "network": -18,
-        "authority": -8
+        "network": -19,
+        "authority": -6
       },
       "resultText": "碗总算领回去，主人留条没缺角的借据给门房坐着看。"
     },
@@ -3303,20 +3303,20 @@
     "left": {
       "label": "接手替摊收碗押",
       "delta": {
-        "physique": -4,
-        "silver": 4,
-        "network": 4,
-        "authority": 5
+        "physique": -6,
+        "silver": 7,
+        "network": -5,
+        "authority": -7
       },
       "resultText": "押钱收过三家，最后一户抱着碗说自己投了股。"
     },
     "right": {
       "label": "只喝汤买回押条",
       "delta": {
-        "physique": -4,
-        "silver": 4,
-        "network": 4,
-        "authority": -5
+        "physique": -7,
+        "silver": 6,
+        "network": 5,
+        "authority": -6
       },
       "resultText": "你退一张买一张，汤喝到了，掌柜还以为你想收购碗摊。"
     },
@@ -3394,20 +3394,20 @@
     "left": {
       "label": "送对两家的号",
       "delta": {
-        "physique": 4,
-        "silver": -4,
-        "network": 4,
-        "authority": -5
+        "physique": 6,
+        "silver": 7,
+        "network": 5,
+        "authority": -7
       },
       "resultText": "门牌给对了，两边都称你是另一家的专属跑腿。"
     },
     "right": {
       "label": "雇邻人再写纸牌",
       "delta": {
-        "physique": 4,
-        "silver": -4,
-        "network": 4,
-        "authority": 5
+        "physique": 7,
+        "silver": 6,
+        "network": -5,
+        "authority": -6
       },
       "resultText": "两牌分清了。邻人交回余纸，说同名的还能再开一家。"
     },
@@ -3485,20 +3485,20 @@
     "left": {
       "label": "拿跑腿钱撤雅座",
       "delta": {
-        "physique": -5,
-        "silver": -4,
-        "network": 4,
-        "authority": -4
+        "physique": -7,
+        "silver": 6,
+        "network": 7,
+        "authority": -5
       },
       "resultText": "桌子撤了，跑腿钱给了，掌柜把雅字单独卖给隔壁茶铺。"
     },
     "right": {
       "label": "另租一张候诊桌",
       "delta": {
-        "physique": 5,
-        "silver": -4,
-        "network": 4,
-        "authority": -4
+        "physique": -6,
+        "silver": 7,
+        "network": 6,
+        "authority": 5
       },
       "resultText": "桌是明白的一张桌，旁边几户反倒来问不挂雅座能不能租。"
     },
@@ -3535,20 +3535,20 @@
     "left": {
       "label": "按门牌重送一遍",
       "delta": {
-        "physique": -18,
-        "silver": 18,
-        "network": -18,
-        "authority": -8
+        "physique": 18,
+        "silver": 19,
+        "network": -19,
+        "authority": -6
       },
       "resultText": "饭送到，门房把「谁家」二字印成以后出汤必须填写的项。"
     },
     "right": {
       "label": "请跑腿各户回话",
       "delta": {
-        "physique": -18,
+        "physique": 19,
         "silver": 18,
         "network": -18,
-        "authority": 8
+        "authority": 6
       },
       "resultText": "雇人问明白了。最后一户说他没吃，却给你送了自家碗。"
     },
@@ -3626,20 +3626,20 @@
     "left": {
       "label": "把干柴单列定价",
       "delta": {
-        "physique": 4,
-        "silver": 4,
-        "network": -4,
-        "authority": 4
+        "physique": 7,
+        "silver": -6,
+        "network": -7,
+        "authority": 5
       },
       "resultText": "一根根卖出去。湿柴那一堆贴了个更大的新品到货。"
     },
     "right": {
       "label": "花钱订一角干棚",
       "delta": {
-        "physique": 4,
-        "silver": -6,
-        "network": -4,
-        "authority": 4
+        "physique": 6,
+        "silver": -7,
+        "network": -6,
+        "authority": -5
       },
       "resultText": "棚里柴干了，旁边的雨水正好打湿了掌柜那张新品告示。"
     },
@@ -3676,20 +3676,20 @@
     "left": {
       "label": "挨棚送暖并收工",
       "delta": {
-        "physique": -4,
-        "silver": -4,
-        "network": 4,
-        "authority": -5
+        "physique": -5,
+        "silver": 7,
+        "network": -6,
+        "authority": -7
       },
       "resultText": "巡棚都暖了。另一边给你留了张离炉最远的考勤凳。"
     },
     "right": {
       "label": "掏钱租间暖房",
       "delta": {
-        "physique": -4,
-        "silver": -4,
-        "network": 4,
-        "authority": 5
+        "physique": 5,
+        "silver": 6,
+        "network": -7,
+        "authority": -6
       },
       "resultText": "大家肯合用一间。最靠近炉子的是贴门口的那页考勤。"
     },
@@ -3766,20 +3766,20 @@
     "left": {
       "label": "揽下整间暖桌",
       "delta": {
-        "physique": -3,
-        "silver": 4,
-        "network": -4,
-        "authority": 3
+        "physique": 5,
+        "silver": -7,
+        "network": 6,
+        "authority": 7
       },
       "resultText": "钱袋暖起来了。店里让你兼顾屋子四个进风的角。"
     },
     "right": {
       "label": "买半扇窗先关上",
       "delta": {
-        "physique": -3,
-        "silver": -8,
-        "network": -4,
-        "authority": 3
+        "physique": -5,
+        "silver": -6,
+        "network": 7,
+        "authority": 6
       },
       "resultText": "风停了一半。伙计想另半边挂牌「天然风景席」。"
     },
@@ -3866,20 +3866,20 @@
     "left": {
       "label": "待客照新秤收钱",
       "delta": {
-        "physique": -4,
-        "silver": 4,
-        "network": 4,
-        "authority": 4
+        "physique": -7,
+        "silver": 5,
+        "network": -6,
+        "authority": 7
       },
       "resultText": "秤杆上大了一点，摊主把那一点另起个名字叫掌柜折扣。"
     },
     "right": {
       "label": "出钱换秤不换砣",
       "delta": {
-        "physique": -4,
-        "silver": -6,
-        "network": 4,
-        "authority": 4
+        "physique": -6,
+        "silver": -5,
+        "network": -7,
+        "authority": 6
       },
       "resultText": "补过的旧秤挂作招牌，街坊都问还有没有刻成自己名字的。"
     },
@@ -3915,20 +3915,20 @@
     "left": {
       "label": "跑回去要一张纸",
       "delta": {
-        "physique": 4,
-        "silver": -4,
-        "network": -4,
-        "authority": -5
+        "physique": 7,
+        "silver": -5,
+        "network": 6,
+        "authority": -7
       },
       "resultText": "书吏另开一张，提醒那一字宽是给上一次跑腿署名的。"
     },
     "right": {
       "label": "掏钱换完整副本",
       "delta": {
-        "physique": 4,
-        "silver": -4,
-        "network": -4,
-        "authority": 5
+        "physique": 6,
+        "silver": 5,
+        "network": 7,
+        "authority": -6
       },
       "resultText": "副本宽了，书吏问能不能顺便替他跨页补写一份装订小传。"
     },
@@ -4006,20 +4006,20 @@
     "left": {
       "label": "替三家逐张看券",
       "delta": {
-        "physique": -3,
-        "silver": 1,
-        "network": -7,
-        "authority": 3
+        "physique": -6,
+        "silver": 7,
+        "network": -5,
+        "authority": -7
       },
       "resultText": "钱按一份付完，书手照旧把没用的两组加进自己的印刷工钱。"
     },
     "right": {
       "label": "按原票退掉两组",
       "delta": {
-        "physique": -3,
-        "silver": 1,
+        "physique": -7,
+        "silver": 6,
         "network": 5,
-        "authority": 3
+        "authority": -6
       },
       "resultText": "账目清了，票商只舍不得送给他的两条捆纸绳。"
     },
@@ -4097,20 +4097,20 @@
     "left": {
       "label": "在墙下现场结账",
       "delta": {
-        "physique": 3,
-        "silver": 4,
-        "network": -4,
-        "authority": -3
+        "physique": 6,
+        "silver": 7,
+        "network": 5,
+        "authority": -7
       },
       "resultText": "实际只赚一笔，抄本的主人各把原先的数写成另有库存。"
     },
     "right": {
       "label": "花钱另贴一张底稿",
       "delta": {
-        "physique": 3,
-        "silver": -8,
-        "network": -4,
-        "authority": -3
+        "physique": 7,
+        "silver": 6,
+        "network": -5,
+        "authority": -6
       },
       "resultText": "账贴实了，先来看字最齐的那位只认能挂在他家墙上的。"
     },
@@ -4370,19 +4370,19 @@
       "label": "当两个班都应声",
       "delta": {
         "physique": -18,
-        "silver": -18,
-        "network": -18,
-        "authority": 8
+        "silver": -19,
+        "network": 19,
+        "authority": -6
       },
       "resultText": "两份班钱确实都有，交班时你得先等另一个自己。"
     },
     "right": {
       "label": "找一位同姓替班",
       "delta": {
-        "physique": -18,
+        "physique": -19,
         "silver": -18,
-        "network": -18,
-        "authority": 7
+        "network": 18,
+        "authority": 6
       },
       "resultText": "同姓的没迟到，领班却说少点到一个同名的人。"
     },
@@ -4443,20 +4443,20 @@
     "left": {
       "label": "照车卸到实数为止",
       "delta": {
-        "physique": -6,
-        "silver": 1,
-        "network": -4,
-        "authority": 3
+        "physique": -7,
+        "silver": 6,
+        "network": 7,
+        "authority": -5
       },
       "resultText": "六筐落地，车夫还给空车挂了五十四筐的在途票。"
     },
     "right": {
       "label": "退掉纸上那五十四",
       "delta": {
-        "physique": 6,
-        "silver": 1,
-        "network": -4,
-        "authority": 3
+        "physique": -6,
+        "silver": 7,
+        "network": 6,
+        "authority": 5
       },
       "resultText": "实货留住了，纸上的多货照价退款，滞仓费一文不少。"
     },
@@ -4517,20 +4517,20 @@
     "left": {
       "label": "把缺角画回图上",
       "delta": {
-        "physique": -4,
-        "silver": 4,
-        "network": 4,
-        "authority": 4
+        "physique": 7,
+        "silver": -6,
+        "network": -7,
+        "authority": 5
       },
       "resultText": "房是补全了，木匠拿着新图来问那一角可不可以按添建收钱。"
     },
     "right": {
       "label": "请原经手一页页改",
       "delta": {
-        "physique": -4,
-        "silver": -6,
-        "network": 4,
-        "authority": 4
+        "physique": 6,
+        "silver": -7,
+        "network": -6,
+        "authority": -5
       },
       "resultText": "图改明白了。书吏把余下的半角算成写坏纸的补助。"
     },
@@ -4590,20 +4590,20 @@
     "left": {
       "label": "把所有人请到场",
       "delta": {
-        "physique": -4,
-        "silver": 4,
-        "network": 5,
-        "authority": 4
+        "physique": -5,
+        "silver": 7,
+        "network": -6,
+        "authority": -7
       },
       "resultText": "到齐了再谈工钱。原本同意的三户这会儿最想先举手走。"
     },
     "right": {
       "label": "重雇肯来的几户",
       "delta": {
-        "physique": -4,
-        "silver": 4,
-        "network": -5,
-        "authority": 4
+        "physique": 5,
+        "silver": 6,
+        "network": -7,
+        "authority": -6
       },
       "resultText": "只剩几户，管事怕纸空太多，问能不能按笔画算帮工。"
     },
@@ -4679,9 +4679,9 @@
           "op": "compare",
           "field": "network",
           "comparator": "lte",
-          "value": 30
+          "value": 35
         },
-        "chancePct": 20,
+        "chancePct": 28,
         "deathId": "D_MOD_CORN_RUMOUR",
         "warning": "人脉低时独揽展销，可能找不到接班的帮手。",
         "failureText": "围观的人一散，行商拿回展牌，把没做完的下场交回原摊。",
@@ -4720,7 +4720,7 @@
         "physique": 8,
         "silver": -17,
         "network": 17,
-        "authority": 17
+        "authority": 15
       },
       "resultText": "门牌贴完，最后一张写的是请你不要再做总经手。"
     },
@@ -4730,7 +4730,7 @@
         "physique": -8,
         "silver": -12,
         "network": 12,
-        "authority": 16
+        "authority": 14
       },
       "resultText": "各班都过了外观，工头又把掉字的牌算成你的返工。",
       "risk": {
@@ -4739,9 +4739,9 @@
           "op": "compare",
           "field": "authority",
           "comparator": "gte",
-          "value": 72
+          "value": 67
         },
-        "chancePct": 20,
+        "chancePct": 28,
         "deathId": "D_MOD_GLUE_BEAM",
         "warning": "官威高又签全班，返工可能全部收到你名下。",
         "failureText": "班头改派人接验收，把没完的返工单全捆到你的座位上。",
@@ -4780,9 +4780,9 @@
           "op": "compare",
           "field": "network",
           "comparator": "gte",
-          "value": 75
+          "value": 70
         },
-        "chancePct": 22,
+        "chancePct": 30,
         "deathId": "D_MOD_FLASHLIGHT_CLAIMS",
         "warning": "人脉高时包连场，续场和退票可能比座位还多。",
         "failureText": "续票换不出座，戏摊撤了你的连场招牌，改按原票退。",
@@ -4795,7 +4795,7 @@
         "physique": 17,
         "silver": -9,
         "network": 17,
-        "authority": 17
+        "authority": 15
       },
       "resultText": "你退了连场钱。第一排空了，台上的影子终于不用再加场。"
     }
@@ -4841,9 +4841,9 @@
           "op": "compare",
           "field": "silver",
           "comparator": "lte",
-          "value": 25
+          "value": 30
         },
-        "chancePct": 24,
+        "chancePct": 32,
         "deathId": "D_MOD_CALCULATOR_SHORTAGE",
         "warning": "银粮低还预收实货差额，经手账可能对不上。",
         "failureText": "仓门一开，账上的数没法装车，账房请你交回收款牌。",
@@ -4881,9 +4881,9 @@
           "op": "compare",
           "field": "physique",
           "comparator": "lte",
-          "value": 25
+          "value": 30
         },
-        "chancePct": 24,
+        "chancePct": 32,
         "deathId": "D_MOD_HEALER_DELAY",
         "warning": "体魄低时接两处，可能来不及轮换，号码暂交旁人。",
         "failureText": "郎中分别叫接班人来拿牌，歇脚工夫终于不用靠你挤。",
@@ -4943,7 +4943,7 @@
           "comparator": "gte",
           "value": 68
         },
-        "chancePct": 18,
+        "chancePct": 26,
         "deathId": "D_MOD_OIL_DRINK",
         "warning": "人脉高时替整街验香，退货各说各的，可能交不回单。",
         "failureText": "摊主拿回试样牌，答应逐张处理那些「没闻见」的回执。",
@@ -4982,9 +4982,9 @@
           "op": "compare",
           "field": "authority",
           "comparator": "lte",
-          "value": 26
+          "value": 31
         },
-        "chancePct": 20,
+        "chancePct": 28,
         "deathId": "D_NAT_BOOK_SCROLL_BRIDGE",
         "warning": "官威低时替人签延期，书铺可能不认代签。",
         "failureText": "书铺暂停你的担保，把你写的说明单按页退回。",
@@ -5024,7 +5024,7 @@
         "physique": 17,
         "silver": 17,
         "network": -8,
-        "authority": 17
+        "authority": 15
       },
       "resultText": "外铺的散了，掌柜把祖传裂碗放柜上问算不算本铺。"
     },
@@ -5043,9 +5043,9 @@
           "op": "compare",
           "field": "network",
           "comparator": "gte",
-          "value": 70
+          "value": 65
         },
-        "chancePct": 22,
+        "chancePct": 30,
         "deathId": "D_NAT_BOWL_PROPERTY",
         "warning": "人脉高时接全街旧碗，回头客可能要撤掉通兑招牌。",
         "failureText": "摊主拆了通兑牌，一只碗一张收据慢慢清。",
@@ -5079,9 +5079,9 @@
           "op": "compare",
           "field": "silver",
           "comparator": "lte",
-          "value": 28
+          "value": 33
         },
-        "chancePct": 20,
+        "chancePct": 28,
         "deathId": "D_SILO_DUST",
         "warning": "银粮紧时签整仓现货，没东西交可能被撤单。",
         "failureText": "买家翻完清单，只收回自己的定钱。仓牌交还原主。",
@@ -5117,7 +5117,7 @@
         "physique": -8,
         "silver": 17,
         "network": -17,
-        "authority": 17
+        "authority": 15
       },
       "resultText": "等船的人少了。卖号的不服，问退号能不能算作卖了负一张。"
     },
@@ -5136,9 +5136,9 @@
           "op": "compare",
           "field": "network",
           "comparator": "gte",
-          "value": 70
+          "value": 65
         },
-        "chancePct": 20,
+        "chancePct": 28,
         "deathId": "D_FERRY_OVERLOAD",
         "warning": "人脉高时接受过量预约，叫号表跟不上就可能停业。",
         "failureText": "船靠岸后照旧分批走，售号桌只好收摊重算余号。",
@@ -5173,9 +5173,9 @@
           "op": "compare",
           "field": "physique",
           "comparator": "gte",
-          "value": 74
+          "value": 69
         },
-        "chancePct": 18,
+        "chancePct": 26,
         "deathId": "D_SNOW_PASS",
         "warning": "体魄高也分不成四个人，答应领全队可能要交回领队牌。",
         "failureText": "排班员把四队拆开，先来的领走你的带路牌。",
@@ -5230,9 +5230,9 @@
           "op": "compare",
           "field": "authority",
           "comparator": "lte",
-          "value": 28
+          "value": 33
         },
-        "chancePct": 20,
+        "chancePct": 28,
         "deathId": "D_FOUL_WATER",
         "warning": "官威低时签全城水单，未确认供货的单可能被收回。",
         "failureText": "能供水的没认总单，摊子撤下送水牌，只退空桶钱。",
@@ -5307,9 +5307,9 @@
           "op": "compare",
           "field": "network",
           "comparator": "gte",
-          "value": 75
+          "value": 70
         },
-        "chancePct": 24,
+        "chancePct": 32,
         "deathId": "D_MARKET_CRUSH",
         "warning": "人脉高时只凭一券邀全街，席位不够可能提前散场。",
         "failureText": "席位数兑不了券，市集撤下你的入席牌，另按摊位开市。",
@@ -5404,9 +5404,9 @@
           "op": "compare",
           "field": "authority",
           "comparator": "gte",
-          "value": 70
+          "value": 65
         },
-        "chancePct": 18,
+        "chancePct": 26,
         "deathId": "D_ROOF_SLIP",
         "warning": "官威高时把檐外都验收，未入屋的货可能整批退回。",
         "failureText": "瓦匠留钥匙不认湿箱单，伙计把檐外验收桌收掉。",
@@ -5441,9 +5441,9 @@
           "op": "compare",
           "field": "network",
           "comparator": "lte",
-          "value": 27
+          "value": 32
         },
-        "chancePct": 18,
+        "chancePct": 26,
         "deathId": "D_REED_SMOKE",
         "warning": "人脉低时接齐全单，找不到接信的人可能失去经手资格。",
         "failureText": "最后一批回执没等来，船户换了能把信送到的人。",
@@ -5497,9 +5497,9 @@
           "op": "compare",
           "field": "silver",
           "comparator": "lte",
-          "value": 28
+          "value": 33
         },
-        "chancePct": 22,
+        "chancePct": 30,
         "deathId": "D_CART_RUNAWAY",
         "warning": "银粮低时签垫全街，无车可对账的单可能由别人重开。",
         "failureText": "垫钱没对上车辆，脚行停止代签，把你带来的收据锁回柜。",
@@ -5571,7 +5571,7 @@
         "physique": -9,
         "silver": 13,
         "network": -14,
-        "authority": 16
+        "authority": 14
       },
       "resultText": "领了两份班补，下一张表随即写成两次都自己接自己。",
       "risk": {
@@ -5580,9 +5580,9 @@
           "op": "compare",
           "field": "physique",
           "comparator": "lte",
-          "value": 26
+          "value": 31
         },
-        "chancePct": 24,
+        "chancePct": 32,
         "deathId": "D_SLEEPLESS_WATCH",
         "warning": "体魄低时接两班，交接没赶上会由下一班收牌。",
         "failureText": "下一班到岗，先把你的两张牌收归一张，再给你一张歇脚签。",
@@ -5595,7 +5595,7 @@
         "physique": 8,
         "silver": -4,
         "network": -18,
-        "authority": 18
+        "authority": 16
       },
       "resultText": "替手领走一张牌。轮到你歇脚，他问白班照不照这个价。"
     }
@@ -5637,9 +5637,9 @@
           "op": "compare",
           "field": "authority",
           "comparator": "gte",
-          "value": 74
+          "value": 69
         },
-        "chancePct": 20,
+        "chancePct": 28,
         "deathId": "D_CLOSED_GATE",
         "warning": "官威高也不能替两边承诺，拿不到介绍信可能换代表。",
         "failureText": "门房说要另找两边都认的人，你把未盖的号码单还回各铺。",
@@ -5674,9 +5674,9 @@
           "op": "compare",
           "field": "authority",
           "comparator": "lte",
-          "value": 28
+          "value": 33
         },
-        "chancePct": 18,
+        "chancePct": 26,
         "deathId": "D_GORGE_ROCKFALL",
         "warning": "官威低时包下各路告示，没经手资格可能被撤下署名。",
         "failureText": "管路的拿回署名页，叫熟悉山道的人去贴新牌。",
@@ -5730,9 +5730,9 @@
           "op": "compare",
           "field": "silver",
           "comparator": "gte",
-          "value": 74
+          "value": 69
         },
-        "chancePct": 22,
+        "chancePct": 30,
         "deathId": "D_SOUR_GRAIN",
         "warning": "银粮高还抢发一车券，退货凭证可能远多于实单。",
         "failureText": "粮行指着多印的一车券停了代售，照原始收据退。",
@@ -5826,10 +5826,10 @@
     "left": {
       "label": "按箱牌单个盖",
       "delta": {
-        "physique": -17,
-        "silver": 8,
-        "network": -18,
-        "authority": -17
+        "physique": -21,
+        "silver": -19,
+        "network": -20,
+        "authority": 6
       },
       "resultText": "箱牌盖完，来抬箱的工班以为自己新领了工牌。",
       "injectCardIds": [
@@ -5845,10 +5845,10 @@
     "right": {
       "label": "雇人送箱牌",
       "delta": {
-        "physique": -17,
-        "silver": -8,
+        "physique": -19,
+        "silver": -21,
         "network": -18,
-        "authority": -17
+        "authority": -6
       },
       "resultText": "你没跑一趟腿，抬箱人照着箱号给自己排好了班。",
       "injectCardIds": [
@@ -5954,10 +5954,10 @@
     "left": {
       "label": "去墙根录工号",
       "delta": {
-        "physique": -17,
-        "silver": 19,
-        "network": 8,
-        "authority": -17
+        "physique": 19,
+        "silver": 21,
+        "network": 6,
+        "authority": -20
       },
       "resultText": "人全到齐了。工头翻到下一页，要你给墙面也算个工号。",
       "injectCardIds": [
@@ -5973,10 +5973,10 @@
     "right": {
       "label": "只结箱子的工",
       "delta": {
-        "physique": -17,
+        "physique": 21,
         "silver": 19,
-        "network": -8,
-        "authority": -17
+        "network": -6,
+        "authority": -18
       },
       "resultText": "只签了运箱钱。工头另捧来一本验墙账，仍要有人签。",
       "injectCardIds": [
@@ -6083,10 +6083,10 @@
     "left": {
       "label": "连墙面一并验收",
       "delta": {
-        "physique": 17,
-        "silver": -16,
-        "network": 17,
-        "authority": 8
+        "physique": 21,
+        "silver": -19,
+        "network": 18,
+        "authority": 6
       },
       "resultText": "你只领了今儿一趟工，班头终于肯把墙单单列。",
       "risk": {
@@ -6110,10 +6110,10 @@
     "right": {
       "label": "找原签字人交接",
       "delta": {
-        "physique": 17,
-        "silver": -16,
-        "network": 17,
-        "authority": -8
+        "physique": 19,
+        "silver": -21,
+        "network": 20,
+        "authority": -6
       },
       "resultText": "签字的人收了单，请你留下那件难得干净的袖子。",
       "removeFlags": [
@@ -6200,10 +6200,10 @@
     "left": {
       "label": "帮他按穗算价",
       "delta": {
-        "physique": -17,
-        "silver": 8,
-        "network": -17,
-        "authority": 18
+        "physique": -21,
+        "silver": 6,
+        "network": -19,
+        "authority": 20
       },
       "resultText": "你点了三轮穗。旁边茶客看完，已经用半穗买了一壶茶。",
       "injectCardIds": [
@@ -6219,9 +6219,9 @@
     "right": {
       "label": "租坛另存订金",
       "delta": {
-        "physique": -17,
-        "silver": -8,
-        "network": -17,
+        "physique": -19,
+        "silver": -6,
+        "network": -21,
         "authority": 18
       },
       "resultText": "坛子借到了，巡价的却循着满街茶香来问这些穗算不算钱。",
@@ -6329,10 +6329,10 @@
     "left": {
       "label": "当场谈清茶价",
       "delta": {
-        "physique": 17,
-        "silver": -17,
-        "network": -8,
-        "authority": -17
+        "physique": 20,
+        "silver": 21,
+        "network": -6,
+        "authority": -19
       },
       "resultText": "有了收条，茶客回家装来一锅爆米花，说改天抵尾款。",
       "injectCardIds": [
@@ -6348,10 +6348,10 @@
     "right": {
       "label": "替他们数一回",
       "delta": {
-        "physique": 17,
-        "silver": -17,
-        "network": 8,
-        "authority": -17
+        "physique": 18,
+        "silver": 19,
+        "network": 6,
+        "authority": -21
       },
       "resultText": "粒数刚点完，坐隔壁的把整锅爆米花端来问值多少。",
       "injectCardIds": [
@@ -6458,10 +6458,10 @@
     "left": {
       "label": "请他们凭单退订",
       "delta": {
-        "physique": 8,
-        "silver": -16,
-        "network": 17,
-        "authority": -17
+        "physique": 6,
+        "silver": -21,
+        "network": 18,
+        "authority": -19
       },
       "resultText": "你掏钱让他们退了单。他们把锅留下，说纸券就不找零了。",
       "removeFlags": [
@@ -6472,10 +6472,10 @@
     "right": {
       "label": "全城按玉米兑付",
       "delta": {
-        "physique": -8,
-        "silver": -16,
-        "network": 17,
-        "authority": -17
+        "physique": -6,
+        "silver": -19,
+        "network": 20,
+        "authority": -21
       },
       "resultText": "小桌的单兑清了。粮商从锅里拾出一粒替你当合同样品。",
       "risk": {
@@ -6574,10 +6574,10 @@
     "left": {
       "label": "举光圈照影",
       "delta": {
-        "physique": 17,
-        "silver": -16,
+        "physique": 21,
+        "silver": -19,
         "network": 18,
-        "authority": 8
+        "authority": 6
       },
       "resultText": "两把椅子撤一把。巡丁给唯一的顾问准备了米袋签到。",
       "injectCardIds": [
@@ -6593,10 +6593,10 @@
     "right": {
       "label": "收一班误会费",
       "delta": {
-        "physique": 17,
-        "silver": -16,
-        "network": 18,
-        "authority": -8
+        "physique": 19,
+        "silver": -21,
+        "network": 20,
+        "authority": -6
       },
       "resultText": "巡丁交了误会费，替一声「咯」又多请了半班顾问。",
       "injectCardIds": [
@@ -6702,10 +6702,10 @@
     "left": {
       "label": "按巡丁名单发钱",
       "delta": {
-        "physique": 17,
-        "silver": -16,
-        "network": 8,
-        "authority": -18
+        "physique": 19,
+        "silver": 20,
+        "network": 6,
+        "authority": -21
       },
       "resultText": "掉队的巡丁也算有份。鸡没拿凭条，只拿走袋里一撮米。",
       "removeFlags": [
@@ -6715,10 +6715,10 @@
     "right": {
       "label": "把米袋挂门上",
       "delta": {
-        "physique": 17,
-        "silver": -16,
-        "network": -8,
-        "authority": -18
+        "physique": 21,
+        "silver": 18,
+        "network": -6,
+        "authority": -19
       },
       "resultText": "袋一挂，巡丁原以为能镇住闲话，半条街跑来认鸡爪签名。",
       "removeFlags": [
@@ -6800,10 +6800,10 @@
     "left": {
       "label": "让它上白班",
       "delta": {
-        "physique": -8,
-        "silver": -16,
-        "network": 18,
-        "authority": 17
+        "physique": -6,
+        "silver": -21,
+        "network": 20,
+        "authority": -19
       },
       "resultText": "鸭白天答到最响。没领上工票的人蹲下来练第一声。",
       "injectCardIds": [
@@ -6820,10 +6820,10 @@
     "right": {
       "label": "叫人替它值晚班",
       "delta": {
-        "physique": 8,
-        "silver": -16,
+        "physique": 6,
+        "silver": -19,
         "network": 18,
-        "authority": 17
+        "authority": -21
       },
       "resultText": "你先垫了人家的晚班钱。围观的人开始问学嘎能否报销。",
       "injectCardIds": [
@@ -6930,10 +6930,10 @@
     "left": {
       "label": "挨个问今天的活",
       "delta": {
-        "physique": -17,
-        "silver": 18,
-        "network": 8,
-        "authority": 18
+        "physique": -21,
+        "silver": 19,
+        "network": 6,
+        "authority": 20
       },
       "resultText": "问到最后，真鸭凌晨干过什么谁都说不出，它正看着工票。",
       "injectCardIds": [
@@ -6949,9 +6949,9 @@
     "right": {
       "label": "只认昨天的工票",
       "delta": {
-        "physique": -17,
-        "silver": 18,
-        "network": -8,
+        "physique": -19,
+        "silver": 21,
+        "network": -6,
         "authority": 18
       },
       "resultText": "一群人去找昨天那张。唯一没找的正在啄今天的新票。",
@@ -7059,10 +7059,10 @@
     "left": {
       "label": "另备纸据结工",
       "delta": {
-        "physique": -17,
-        "silver": -8,
-        "network": 18,
-        "authority": 17
+        "physique": -19,
+        "silver": -6,
+        "network": 20,
+        "authority": 18
       },
       "resultText": "工钱按上班发，饲料从灶上出。鸭吃完还把脚印留下了。",
       "addFlags": [
@@ -7075,10 +7075,10 @@
     "right": {
       "label": "退钱不补纸票",
       "delta": {
-        "physique": -17,
-        "silver": 8,
+        "physique": -21,
+        "silver": 6,
         "network": 18,
-        "authority": 17
+        "authority": 20
       },
       "resultText": "工票没再补，书吏在账尾写了一句「原件由当事鸭吃掉」。",
       "addFlags": [
@@ -7172,10 +7172,10 @@
     "left": {
       "label": "按券一张张兑",
       "delta": {
-        "physique": -18,
-        "silver": -8,
-        "network": -17,
-        "authority": -17
+        "physique": -21,
+        "silver": -6,
+        "network": -19,
+        "authority": -20
       },
       "resultText": "三张兑完，客人又端来三只裂碗，要把会员并成终身。",
       "injectCardIds": [
@@ -7191,10 +7191,10 @@
     "right": {
       "label": "收钱先把碗补了",
       "delta": {
-        "physique": -18,
-        "silver": 8,
-        "network": -17,
-        "authority": -17
+        "physique": -19,
+        "silver": 6,
+        "network": -21,
+        "authority": -18
       },
       "resultText": "伙计学会了补口。客人找到三只裂的，问补三只可不可以免一只。",
       "injectCardIds": [
@@ -7301,10 +7301,10 @@
     "left": {
       "label": "兑现现有三张",
       "delta": {
-        "physique": 18,
-        "silver": -8,
-        "network": -17,
-        "authority": -17
+        "physique": 21,
+        "silver": -6,
+        "network": -21,
+        "authority": -18
       },
       "resultText": "三碗放稳了。碗是同一摊的，灶头一看全该换。",
       "removeFlags": [
@@ -7314,10 +7314,10 @@
     "right": {
       "label": "当场改做补漏摊",
       "delta": {
-        "physique": 18,
-        "silver": 8,
-        "network": -17,
-        "authority": -17
+        "physique": 19,
+        "silver": 6,
+        "network": -19,
+        "authority": -20
       },
       "resultText": "客人接回三只好碗，排下一个号的把缺角茶盏也带来了。",
       "removeFlags": [
@@ -7400,10 +7400,10 @@
     "left": {
       "label": "再开一场发布会",
       "delta": {
-        "physique": 17,
-        "silver": 8,
-        "network": -18,
-        "authority": 17
+        "physique": 20,
+        "silver": 6,
+        "network": -19,
+        "authority": 18
       },
       "resultText": "每门都拿到开头一段，老板只来问能不能把他的旧椅子抬回去。",
       "injectCardIds": [
@@ -7419,10 +7419,10 @@
     "right": {
       "label": "给旧地址贴回去",
       "delta": {
-        "physique": 17,
-        "silver": -8,
-        "network": -18,
-        "authority": 17
+        "physique": 18,
+        "silver": -6,
+        "network": -21,
+        "authority": 20
       },
       "resultText": "一拨人回到旧铺。没认出来新铺是因为还少了一把椅子。",
       "injectCardIds": [
@@ -7529,10 +7529,10 @@
     "left": {
       "label": "把椅子还给旧铺",
       "delta": {
-        "physique": 17,
-        "silver": 8,
-        "network": -18,
-        "authority": 17
+        "physique": 19,
+        "silver": 20,
+        "network": -21,
+        "authority": 6
       },
       "resultText": "老板坐回原位，发现自己两边都写了今日停业。",
       "removeFlags": [
@@ -7542,10 +7542,10 @@
     "right": {
       "label": "替新铺摆椅开张",
       "delta": {
-        "physique": 17,
-        "silver": -8,
-        "network": -18,
-        "authority": 17
+        "physique": 21,
+        "silver": 18,
+        "network": -19,
+        "authority": -6
       },
       "resultText": "开张第一位客人要求坐那把椅子，原来就是老板本人。",
       "removeFlags": [
@@ -7631,20 +7631,20 @@
     "left": {
       "label": "在场补贴三寸纸",
       "delta": {
-        "physique": 17,
+        "physique": -4,
         "silver": 8,
-        "network": 18,
-        "authority": -17
+        "network": 6,
+        "authority": -5
       },
       "resultText": "纸凑够了，领印的人夸两边空白写得特别严整。"
     },
     "right": {
       "label": "出价买宽一号纸",
       "delta": {
-        "physique": 17,
-        "silver": -8,
-        "network": 18,
-        "authority": -17
+        "physique": 8,
+        "silver": -5,
+        "network": -5,
+        "authority": 6
       },
       "resultText": "纸宽了。执笔的人想给自己的署名也拓宽一号。"
     }
@@ -7664,20 +7664,20 @@
     "left": {
       "label": "两碗挨个趁时验",
       "delta": {
-        "physique": 18,
-        "silver": 8,
-        "network": -17,
-        "authority": 17
+        "physique": 9,
+        "silver": 6,
+        "network": -5,
+        "authority": -5
       },
       "resultText": "两边都过，厨子一致同意这张桌子才是最大功臣。"
     },
     "right": {
       "label": "另租桌并排摆好",
       "delta": {
-        "physique": 18,
-        "silver": -8,
-        "network": -17,
-        "authority": 17
+        "physique": -4,
+        "silver": -5,
+        "network": 6,
+        "authority": 6
       },
       "resultText": "热的凉的没串，只有桌钱被要求一半算热、一半算凉。"
     }
@@ -7697,10 +7697,10 @@
     "left": {
       "label": "当场分三张存督",
       "delta": {
-        "physique": -8,
-        "silver": -16,
-        "network": 18,
-        "authority": 17
+        "physique": -4,
+        "silver": 7,
+        "network": -5,
+        "authority": 6
       },
       "resultText": "原件各在一处。第四家跑来看哪一页能算他的副副本。"
     },
@@ -7708,9 +7708,9 @@
       "label": "买纸另写收副条",
       "delta": {
         "physique": 8,
-        "silver": -16,
-        "network": 18,
-        "authority": 17
+        "silver": -5,
+        "network": 6,
+        "authority": -5
       },
       "resultText": "副件领到了，原件反倒没人肯先签留存。"
     }
@@ -7730,20 +7730,20 @@
     "left": {
       "label": "卖后排补课小凳",
       "delta": {
-        "physique": -18,
-        "silver": 18,
-        "network": -17,
-        "authority": 8
+        "physique": 8,
+        "silver": 8,
+        "network": -5,
+        "authority": -5
       },
       "resultText": "凳卖完才发现，坐下的人终于看清拍子从没人唱。"
     },
     "right": {
       "label": "下场从头带一拍",
       "delta": {
-        "physique": -18,
-        "silver": 18,
-        "network": -17,
-        "authority": -8
+        "physique": -5,
+        "silver": -5,
+        "network": 6,
+        "authority": 6
       },
       "resultText": "第三遍真齐了，最响的一声是全场同时收起小凳。"
     }

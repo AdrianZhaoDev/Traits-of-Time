@@ -29,11 +29,21 @@ interface WindowMetrics {
   safeArea?: { top: number; bottom: number };
 }
 
+interface MenuButtonRect {
+  top?: number;
+  bottom?: number;
+  left?: number;
+  right?: number;
+  width?: number;
+  height?: number;
+}
+
 interface WechatRuntime {
   createCanvas(): unknown;
   createImage(): unknown;
   getWindowInfo?: () => WindowMetrics;
   getSystemInfoSync(): WindowMetrics;
+  getMenuButtonBoundingClientRect?: () => MenuButtonRect;
   getStorageSync(key: string): unknown;
   setStorageSync(key: string, value: string): void;
   onWindowResize(cb: () => void): void;
@@ -56,11 +66,20 @@ function wechatPlatform(runtime: WechatRuntime): GamePlatform {
     const height = metrics.windowHeight ?? metrics.screenHeight;
     if (!width || !height) throw new Error("微信未提供有效的窗口尺寸。");
     const pixelRatio = Math.max(1, metrics.pixelRatio ?? 1);
+    let menuBottom = 0;
+    try {
+      const rect = runtime.getMenuButtonBoundingClientRect?.();
+      if (rect && typeof rect.bottom === "number" && Number.isFinite(rect.bottom) && rect.bottom > 0 && rect.bottom < height * 0.25) {
+        menuBottom = Math.ceil(rect.bottom) + 6;
+      }
+    } catch {
+      /* 胶囊位置接口不可用时回退至系统 safeArea。 */
+    }
     return {
       width,
       height,
       pixelRatio,
-      safeTop: Math.max(0, metrics.safeArea?.top ?? 0),
+      safeTop: Math.max(0, metrics.safeArea?.top ?? 0, menuBottom),
       safeBottom: Math.max(0, height - (metrics.safeArea?.bottom ?? height)),
     };
   };

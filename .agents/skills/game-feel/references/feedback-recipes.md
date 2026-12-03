@@ -96,7 +96,7 @@ feeling either dead (under-juiced) or exhausting (everything maxed).
   Photosensitivity).
 - **Reduce camera motion** — cut shake roll and zoom punches.
 
-These pair with `game-ui-ux` (settings menu) and `input-systems` (accessibility section).
+在设置菜单中提供这些开关；输入无障碍指引见 `input-systems` 的无障碍章节。
 
 ## 6. Per-engine binding summary
 

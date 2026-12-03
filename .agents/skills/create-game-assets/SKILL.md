@@ -131,7 +131,6 @@ technical checks plus an in-engine or native-scale visual inspection.
 
 ## Related skills
 
-- `game-ui-ux` for layout, navigation, readability, and accessible interaction.
 - `game-feel`, `shader-programming`, and `audio-design` for presentation after the source art fits.
 - Engine import/rendering skills such as `godot-tilemap`, `unity-tilemap-2d`,
   `pixijs-rendering`, and `threejs-gltf-loading`.

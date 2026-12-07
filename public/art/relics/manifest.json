@@ -1,0 +1,152 @@
+{
+  "version": 2,
+  "width": 48,
+  "height": 48,
+  "style": "modern-diecut-pixel-sticker",
+  "relics": {
+    "CARD_MODERN_CORN": {
+      "file": "art/relics/CARD_MODERN_CORN.png",
+      "name": "玉米良种",
+      "shortName": "玉米",
+      "rarity": "SSR",
+      "legacyIcon": "art/items/corn.png",
+      "bytes": 762
+    },
+    "CARD_MODERN_GLUE": {
+      "file": "art/relics/CARD_MODERN_GLUE.png",
+      "name": "502 强力胶",
+      "shortName": "502",
+      "rarity": "R",
+      "legacyIcon": "art/items/glue.png",
+      "bytes": 740
+    },
+    "CARD_MODERN_FLASHLIGHT": {
+      "file": "art/relics/CARD_MODERN_FLASHLIGHT.png",
+      "name": "手摇手电",
+      "shortName": "手电",
+      "rarity": "SR",
+      "legacyIcon": "art/items/flashlight.png",
+      "bytes": 1049
+    },
+    "CARD_NATIVE_BOWL": {
+      "file": "art/relics/CARD_NATIVE_BOWL.png",
+      "name": "粗陶破碗",
+      "shortName": "破碗",
+      "rarity": "N",
+      "legacyIcon": "art/items/bowl.png",
+      "bytes": 510
+    },
+    "CARD_MODERN_CALCULATOR": {
+      "file": "art/relics/CARD_MODERN_CALCULATOR.png",
+      "name": "太阳能计算器",
+      "shortName": "计算器",
+      "rarity": "SR",
+      "legacyIcon": "art/items/calculator.png",
+      "bytes": 426
+    },
+    "CARD_MODERN_ANTIBIOTIC": {
+      "file": "art/relics/CARD_MODERN_ANTIBIOTIC.png",
+      "name": "抗生素与防疫手册",
+      "shortName": "防疫手册",
+      "rarity": "SSR",
+      "legacyIcon": "art/items/antibiotic.png",
+      "bytes": 487
+    },
+    "CARD_MODERN_LIGHTER": {
+      "file": "art/relics/CARD_MODERN_LIGHTER.png",
+      "name": "防风打火机",
+      "shortName": "打火机",
+      "rarity": "R",
+      "legacyIcon": "art/items/lighter.png",
+      "bytes": 1046
+    },
+    "CARD_NATIVE_BOOK": {
+      "file": "art/relics/CARD_NATIVE_BOOK.png",
+      "name": "蒙书与杆秤",
+      "shortName": "蒙书杆秤",
+      "rarity": "R",
+      "legacyIcon": "art/items/book.png",
+      "bytes": 558
+    },
+    "CARD_MODERN_TAPE_MEASURE": {
+      "file": "art/relics/CARD_MODERN_TAPE_MEASURE.png",
+      "name": "卷尺",
+      "shortName": "卷尺",
+      "rarity": "R",
+      "legacyIcon": "vector:tape_measure",
+      "bytes": 495
+    },
+    "CARD_MODERN_RADIO": {
+      "file": "art/relics/CARD_MODERN_RADIO.png",
+      "name": "老式收音机",
+      "shortName": "收音机",
+      "rarity": "SR",
+      "legacyIcon": "vector:radio",
+      "bytes": 479
+    },
+    "CARD_MODERN_RUBBER_STAMP": {
+      "file": "art/relics/CARD_MODERN_RUBBER_STAMP.png",
+      "name": "回执胶章",
+      "shortName": "回执章",
+      "rarity": "R",
+      "legacyIcon": "vector:rubber_stamp",
+      "bytes": 463
+    },
+    "CARD_MODERN_THERMOS": {
+      "file": "art/relics/CARD_MODERN_THERMOS.png",
+      "name": "保温壶",
+      "shortName": "保温壶",
+      "rarity": "R",
+      "legacyIcon": "vector:thermos",
+      "bytes": 482
+    },
+    "CARD_MODERN_CARBON_PAPER": {
+      "file": "art/relics/CARD_MODERN_CARBON_PAPER.png",
+      "name": "复写纸",
+      "shortName": "复写纸",
+      "rarity": "SR",
+      "legacyIcon": "vector:carbon_paper",
+      "bytes": 443
+    },
+    "CARD_MODERN_TALLY_COUNTER": {
+      "file": "art/relics/CARD_MODERN_TALLY_COUNTER.png",
+      "name": "手按计数器",
+      "shortName": "计数器",
+      "rarity": "SR",
+      "legacyIcon": "vector:tally_counter",
+      "bytes": 563
+    },
+    "CARD_MODERN_INSULATED_BAG": {
+      "file": "art/relics/CARD_MODERN_INSULATED_BAG.png",
+      "name": "保冷饭盒",
+      "shortName": "保冷盒",
+      "rarity": "R",
+      "legacyIcon": "vector:insulated_bag",
+      "bytes": 788
+    },
+    "CARD_MODERN_SPARE_CELL": {
+      "file": "art/relics/CARD_MODERN_SPARE_CELL.png",
+      "name": "一号备用电池",
+      "shortName": "备用电池",
+      "rarity": "SR",
+      "legacyIcon": "vector:spare_cell",
+      "bytes": 830
+    },
+    "CARD_MODERN_FOLDING_SIGN": {
+      "file": "art/relics/CARD_MODERN_FOLDING_SIGN.png",
+      "name": "折叠号牌",
+      "shortName": "折叠号牌",
+      "rarity": "R",
+      "legacyIcon": "vector:folding_sign",
+      "bytes": 431
+    },
+    "CARD_MODERN_EARPLUGS": {
+      "file": "art/relics/CARD_MODERN_EARPLUGS.png",
+      "name": "隔音耳塞",
+      "shortName": "耳塞",
+      "rarity": "SSR",
+      "legacyIcon": "vector:earplugs",
+      "bytes": 606
+    }
+  }
+}

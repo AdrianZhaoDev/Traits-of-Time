@@ -1,0 +1,40 @@
+{
+  "version": 2,
+  "megaphone": {
+    "file": "art/ui/megaphone.png",
+    "frameWidth": 64,
+    "frameHeight": 64,
+    "columns": 3,
+    "frames": {
+      "idle": 0,
+      "charging": 1,
+      "blast": 2
+    },
+    "bytes": 4049
+  },
+  "stats": {
+    "file": "art/ui/stats.png",
+    "frameWidth": 32,
+    "frameHeight": 32,
+    "columns": 4,
+    "frames": {
+      "physique": 0,
+      "silver": 1,
+      "network": 2,
+      "authority": 3
+    },
+    "bytes": 1234
+  },
+  "cadpa12": {
+    "file": "art/ui/cadpa_12.png",
+    "width": 48,
+    "height": 60,
+    "bytes": 429
+  },
+  "cardBack": {
+    "file": "art/ui/card_back.png",
+    "width": 96,
+    "height": 128,
+    "bytes": 1891
+  }
+}

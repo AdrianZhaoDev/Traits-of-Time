@@ -1,0 +1,29 @@
+{
+  "version": 2,
+  "width": 180,
+  "height": 320,
+  "regions": {
+    "R_SHANBEI": {
+      "file": "art/bg/R_SHANBEI.png",
+      "desc": "陕北黄土夕照与烽火台",
+      "bytes": 6883
+    },
+    "R_JIANGNAN": {
+      "file": "art/bg/R_JIANGNAN.png",
+      "desc": "江南烟雨粉墙黛瓦拱桥",
+      "bytes": 6868
+    },
+    "R_CAPITAL": {
+      "file": "art/bg/R_CAPITAL.png",
+      "desc": "京师紫禁飞檐与暖红宫灯",
+      "bytes": 5297
+    }
+  },
+  "overlay": {
+    "file": "art/bg/paper_grain.png",
+    "width": 96,
+    "height": 96,
+    "tile": true,
+    "bytes": 2429
+  }
+}

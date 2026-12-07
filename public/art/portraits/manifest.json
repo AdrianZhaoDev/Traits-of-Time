@@ -1,0 +1,101 @@
+{
+  "version": 2,
+  "frameWidth": 64,
+  "frameHeight": 64,
+  "columns": 4,
+  "rows": 1,
+  "expressions": {
+    "neutral": 0,
+    "smirk": 1,
+    "sweat": 2,
+    "panic": 3,
+    "blank": 0,
+    "shout": 3
+  },
+  "portraits": {
+    "edict": {
+      "file": "art/portraits/edict.png",
+      "name": "传旨官",
+      "accent": "#FFDA58",
+      "bytes": 4326
+    },
+    "magistrate": {
+      "file": "art/portraits/magistrate.png",
+      "name": "县太爷",
+      "accent": "#FFDA58",
+      "bytes": 4655
+    },
+    "clerk": {
+      "file": "art/portraits/clerk.png",
+      "name": "师爷",
+      "accent": "#D6FAFF",
+      "bytes": 4347
+    },
+    "merchant": {
+      "file": "art/portraits/merchant.png",
+      "name": "掌柜",
+      "accent": "#FFDA58",
+      "bytes": 4721
+    },
+    "farmer": {
+      "file": "art/portraits/farmer.png",
+      "name": "老农",
+      "accent": "#FFE6A8",
+      "bytes": 4748
+    },
+    "doctor": {
+      "file": "art/portraits/doctor.png",
+      "name": "郎中",
+      "accent": "#A6EEFA",
+      "bytes": 4359
+    },
+    "patrol": {
+      "file": "art/portraits/patrol.png",
+      "name": "捕快",
+      "accent": "#F06449",
+      "bytes": 4245
+    },
+    "soldier": {
+      "file": "art/portraits/soldier.png",
+      "name": "边军",
+      "accent": "#FFDA58",
+      "bytes": 4607
+    },
+    "kid": {
+      "file": "art/portraits/kid.png",
+      "name": "顽童",
+      "accent": "#FFFBE0",
+      "bytes": 4396
+    },
+    "bandit": {
+      "file": "art/portraits/bandit.png",
+      "name": "山贼",
+      "accent": "#F06449",
+      "bytes": 4240
+    },
+    "taoist": {
+      "file": "art/portraits/taoist.png",
+      "name": "道士",
+      "accent": "#4BC0D9",
+      "bytes": 4191
+    },
+    "beggar": {
+      "file": "art/portraits/beggar.png",
+      "name": "流民",
+      "accent": "#D8C899",
+      "bytes": 4279
+    },
+    "craftsman": {
+      "file": "art/portraits/craftsman.png",
+      "name": "匠人",
+      "accent": "#FF9A2A",
+      "bytes": 4238
+    },
+    "scholar": {
+      "file": "art/portraits/scholar.png",
+      "name": "秀才",
+      "accent": "#FFF9E9",
+      "bytes": 4366
+    }
+  }
+}

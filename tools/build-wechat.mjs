@@ -54,7 +54,12 @@ try {
   });
   const branding = resolve(publicRoot, "art", "branding");
   const favicon = resolve(branding, "avatar.png");
-  const hasOtherBranding = (await readdir(branding)).some((name) => name !== "avatar.png");
+  let hasOtherBranding = false;
+  try {
+    hasOtherBranding = (await readdir(branding)).some((name) => name !== "avatar.png");
+  } catch {
+    hasOtherBranding = false;
+  }
   const fxDataJson = resolve(publicRoot, "fx", "data.json");
   const fxUnusedCandle = resolve(publicRoot, "fx", "FX_MING_CANDLE.png");
   for (const group of ["art", "audio", "fx"]) {
@@ -82,7 +87,7 @@ const packageNames = ${JSON.stringify(subpackages.map((entry) => entry.name))};
 function reportStartupError(error) {
   wx.hideLoading();
   console.error("小游戏启动失败", error);
-  wx.showModal({ title: "加载失败", content: "本地游戏分包未能加载，请关闭后重新进入。开发时请检查控制台。", showCancel: false });
+  wx.showModal({ title: "加载失败", content: "本地游戏分包未能加载，请关闭后重新进入。", showCancel: false });
 }
 if (typeof wx.loadSubpackage !== "function") {
   reportStartupError(new Error("需要支持 wx.loadSubpackage 的微信基础库（2.1.0 或以上）。"));
@@ -102,7 +107,7 @@ if (typeof wx.loadSubpackage !== "function") {
   await writeFile(resolve(outputRoot, "game.js"), bootstrap);
   await writeFile(resolve(outputRoot, "game.json"), `${JSON.stringify({ deviceOrientation: "portrait", showStatusBar: false, subpackages }, null, 2)}\n`);
   await writeFile(resolve(outputRoot, "project.config.json"), `${JSON.stringify({
-    description: "穿越了这次我带大喇叭逆袭 Layout 原生 Canvas 小游戏",
+    description: "穿越了这次我带大喇叭逆袭 原生 Canvas 小游戏",
     projectname: "穿越了这次我带大喇叭逆袭",
     appid: appId,
     compileType: "game",

@@ -1336,7 +1336,7 @@ export function drawVectorRelicIcon(ctx: CanvasRenderingContext2D, icon: VectorR
       roundedRectPath(ctx, 36, 61, 52, 22, 5);
       ctx.fill();
       ctx.fillStyle = ink.sun;
-      ctx.font = `800 15px ${fonts.title}`;
+      ctx.font = `bold 15px ${fonts.title}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText('0042', 62, 73);
@@ -1438,7 +1438,7 @@ export function drawVectorRelicIcon(ctx: CanvasRenderingContext2D, icon: VectorR
       ctx.fillRect(36, 40, 48, 38);
       ctx.strokeRect(36, 40, 48, 38);
       ctx.fillStyle = ink.accent;
-      ctx.font = `900 28px ${fonts.title}`;
+      ctx.font = `bold 28px ${fonts.title}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText('01', 60, 60);
@@ -1589,6 +1589,60 @@ export class ReignsArtRegistry {
     }
   }
 
+  /**
+   * Draws a pixel-art portrait sprite from art/portraits/<key>.png (if present)
+   * with crisp nearest-neighbor scaling, falling back to the high-craft vector portrait.
+   */
+  drawPortraitToRect(
+    ctx: CanvasRenderingContext2D,
+    key: PortraitKey,
+    expression: Expression,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+  ): void {
+    const pixelImg = this.getItemImage(`art/portraits/${key}.png`);
+    if (pixelImg && pixelImg.width > 0 && pixelImg.height > 0) {
+      ctx.save();
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(pixelImg, x, y, w, h);
+      ctx.restore();
+      return;
+    }
+    const fallback = this.getPortraitCanvas(key, expression);
+    ctx.drawImage(fallback, x, y, w, h);
+  }
+
+  /**
+   * Draws a relic sticker icon, preferring art/relics/<relicId>.png pixel sprite
+   * when present, then falling back to the legacy item PNG or vector icon.
+   */
+  drawRelicSprite(
+    ctx: CanvasRenderingContext2D,
+    relicId: string,
+    fallbackIconPath: string,
+    x: number,
+    y: number,
+    size: number,
+  ): void {
+    const pixelImg = this.getItemImage(`art/relics/${relicId}.png`);
+    if (pixelImg && pixelImg.width > 0 && pixelImg.height > 0) {
+      ctx.save();
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(pixelImg, x, y, size, size);
+      ctx.restore();
+      return;
+    }
+    this.drawRelicIcon(ctx, fallbackIconPath, x, y, size);
+  }
+
+  /** Loads an optional regional Ming backdrop from art/bg/<regionId>.png. */
+  getRegionBackground(regionId: string): HTMLImageElement | null {
+    const slug = regionId.replace(/^R_/, '').toLowerCase();
+    return this.getItemImage(`art/bg/${slug}.png`);
+  }
+
   /** Release cached offscreen portraits on low-memory warnings; they regenerate lazily. */
   trimMemory(): void {
     for (const canvas of this.portraits.values()) {
@@ -1714,7 +1768,7 @@ export function drawActiveSwipeCard(
   ctx.stroke();
 
   ctx.fillStyle = isBoss ? ink.accentInk : ink.text;
-  ctx.font = `700 ${px(13)}px ${fonts.title}`;
+  ctx.font = `bold ${px(13)}px ${fonts.title}`;
   ctx.textBaseline = 'middle';
   ctx.textAlign = 'left';
   const badgeText = activeCard.card.yearLabel
@@ -1731,14 +1785,14 @@ export function drawActiveSwipeCard(
   if (rightBadge) {
     ctx.textAlign = 'right';
     ctx.fillStyle = isBoss ? ink.sun : ink.accent;
-    ctx.font = `800 ${px(12)}px ${fonts.title}`;
+    ctx.font = `bold ${px(12)}px ${fonts.title}`;
     ctx.fillText(rightBadge, cardW - pad - px(10), pad + pillH / 2, cardW * 0.42);
   }
 
   // Compute exact prompt height first (>= 16 CSS px!) so prompt never clips on Turn 1 or 320px screens
   const promptSize = px(16);
   const promptLineH = px(22);
-  ctx.font = `600 ${promptSize}px ${fonts.body}`;
+  ctx.font = `normal ${promptSize}px ${fonts.body}`;
   const lines = wrapText(ctx, activeCard.card.prompt, cardW - pad * 2);
   const promptBlockH = Math.max(px(46), lines.length * promptLineH + px(8));
 
@@ -1772,7 +1826,7 @@ export function drawActiveSwipeCard(
   // Prompt text block
   const promptTop = headerBottom + portraitAreaH + px(2);
   ctx.fillStyle = ink.text;
-  ctx.font = `600 ${promptSize}px ${fonts.body}`;
+  ctx.font = `normal ${promptSize}px ${fonts.body}`;
   ctx.textBaseline = 'top';
   ctx.textAlign = 'center';
   const totalTextH = lines.length * promptLineH;
@@ -1806,7 +1860,7 @@ export function drawActiveSwipeCard(
     ctx.stroke();
 
     ctx.fillStyle = caution?.danger ? ink.accentInk : isHijackedSide ? ink.text : ink.paper;
-    ctx.font = `800 ${px(16)}px ${fonts.title}`;
+    ctx.font = `bold ${px(16)}px ${fonts.title}`;
     ctx.textBaseline = 'middle';
     ctx.textAlign = activePreviewSide === 'left' ? 'left' : 'right';
     const stampLabel = activePreviewSide === 'left' ? `◀ ${choice.label}` : `${choice.label} ▶`;
@@ -1819,7 +1873,7 @@ export function drawActiveSwipeCard(
     );
 
     if (caution) {
-      ctx.font = `700 ${px(12)}px ${fonts.body}`;
+      ctx.font = `bold ${px(12)}px ${fonts.body}`;
       ctx.fillStyle = caution.danger ? ink.sun : isHijackedSide ? ink.accent : ink.sunSoft;
       ctx.fillText(
         caution.text,

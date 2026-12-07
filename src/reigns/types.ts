@@ -289,7 +289,7 @@ export interface ReignsChallengeInvite {
 }
 
 export type ReignsShareResult = 'opened' | 'copied' | 'cancelled' | 'unavailable';
-export type ReignsRewardResult = 'completed' | 'cancelled' | 'unavailable';
+export type ReignsRewardResult = 'completed' | 'cancelled' | 'unavailable' | 'error';
 export type ReignsRewardPlacement = 'revive' | 'draft_offer' | 'megaphone_recharge' | 'double_reputation';
 export type RewardRequest = { placement: 'draft_offer'; key: InteractionKey; option: 'reroll' | 'take_all' }
   | { placement: Exclude<ReignsRewardPlacement, 'draft_offer'>; key: InteractionKey };
@@ -374,7 +374,20 @@ export interface ChoiceOutcome {
   notes: string[];
   deathId: string | null;
 }
-export interface FeedbackView { outcome: ChoiceOutcome; next: 'card' | 'draft' | 'revive' | 'ending' }
+export interface ComboActivatedDetail { id: string; name: string; summary: string; relicIds: string[] }
+export interface FeedbackView {
+  outcome: ChoiceOutcome;
+  next: 'card' | 'draft' | 'revive' | 'ending';
+  presentation: 'inline' | 'modal';
+  combosActivatedDetails?: ComboActivatedDetail[];
+  wasBoss?: boolean;
+  wasGolden?: boolean;
+  hijackRelicId?: string | null;
+}
+export const RECENT_OUTCOME_LIMIT = 5;
+export interface RecentOutcome {
+  turn: number; speakerName: string; choiceLabel: string; resultText: string; delta: StatDelta;
+}
 export interface DraftView { key: InteractionKey; state: DraftState; canFreeReroll: boolean }
 export interface TalentView { id: TalentId; status: 'owned' | 'ready' | 'locked' | 'unaffordable' | 'read_only'; missing: TalentId[] }
 export type RngState = { algorithm: 'mulberry32-v1'; state: number; draws: number };
@@ -398,6 +411,7 @@ export interface SwipeRunSnapshot {
   revivedOnce: boolean; pendingRevive: PendingReviveState | null;
   challengeSource: ReignsChallengeInvite | null;
   lastOutcome: ChoiceOutcome | null;
+  recentOutcomes?: RecentOutcome[];
   ended: SwipeEndingSummary | null;
 }
 
@@ -413,6 +427,7 @@ export interface ReignsCodexSnapshot {
   unlockedCombos: string[];
   unlockedTitles: string[];
   unlockedTalentIds: TalentId[];
+  preferredIdentityId?: string | null;
 }
 
 export type SaveReadStatus = 'empty' | 'ready' | 'damaged' | 'incompatible' | 'unavailable';
@@ -443,6 +458,9 @@ export interface SwipeAppSnapshot {
   legacyEnding: LegacyEndingRecord | null;
   run: SwipeRunSnapshot | null;
   activeCard: ActiveCardView | null;
+  nextPreviewCard: ActiveCardView | null;
+  dangerStats: SwipeStat[];
+  recentOutcomes: RecentOutcome[];
   feedback: FeedbackView | null;
   endingReport: ReignsBulletinModel | null;
   draft: DraftView | null;
@@ -457,9 +475,12 @@ export type SwipeUiEvent =
   | { kind: 'card_drawn'; cardId: string; act: Act; region: RegionId }
   | { kind: 'choice_committed'; outcome: ChoiceOutcome }
   | { kind: 'relic_picked'; relicId: string }
-  | { kind: 'combo_activated'; comboId: string; comboName: string; titleId: string }
+  | { kind: 'combo_activated'; comboId: string; comboName: string; titleId: string; name: string; relicIds: string[] }
   | { kind: 'relic_unlocked'; relicId: string; cost: number }
   | { kind: 'relic_used'; action: RelicAction }
+  | { kind: 'relic_skill'; action: RelicAction }
+  | { kind: 'megaphone'; mode: MegaphoneMode; line: string }
+  | { kind: 'hijack_triggered'; relicId: string }
   | { kind: 'talent_purchased'; talentId: TalentId; cost: number }
   | { kind: 'reward_granted'; request: RewardRequest }
   | { kind: 'revived' }
@@ -491,6 +512,7 @@ export interface SwipeStorePort {
     warning: string | null;
   };
   buyTalent(id: TalentId): { codex: ReignsCodexSnapshot; purchased: boolean; warning: string | null };
+  setPreferredIdentityId(identityId: string | null): { codex: ReignsCodexSnapshot; warning: string | null };
   claimBonusReputation(runId: string, amount: number): {
     codex: ReignsCodexSnapshot;
     claimed: boolean;
@@ -500,8 +522,10 @@ export interface SwipeStorePort {
 
 export interface SwipeControllerPort {
   readonly snapshot: SwipeAppSnapshot;
+  readonly preferredIdentityId: string | null;
   subscribe(listener: (snapshot: SwipeAppSnapshot, event: SwipeUiEvent | null) => void): () => void;
-  startNewRun(seed?: number): void;
+  startNewRun(seed?: number, identityId?: string | null): void;
+  setPreferredIdentityId(identityId: string | null): void;
   startChallengeRun(invite: ReignsChallengeInvite): void;
   dismissChallenge(): void;
   continueRun(): void;
@@ -510,6 +534,7 @@ export interface SwipeControllerPort {
   useMegaphoneChoice(key: InteractionKey, mode: MegaphoneMode): void;
   useRelic(key: InteractionKey, action: RelicAction): void;
   ackFeedback(key: InteractionKey): void;
+  dismissInlineFeedback(key?: InteractionKey): void;
   reportSurfaceShown(surface: ShownSurface): void;
   pickDraftRelic(key: InteractionKey, relicId: string): void;
   rerollDraftForFree(key: InteractionKey): void;

@@ -1,5 +1,5 @@
 import { sha256Json } from '../game/core/persistence/JsonDigest';
-import { canEmergencyRecharge, canRerollDraft, canTakeAllDraftRelics, cardKey, draftKey, endingKey, isRunSeed, reviveKey, SwipeEngine } from './engine';
+import { canEmergencyRecharge, canRerollDraft, canTakeAllDraftRelics, cardKey, draftKey, endingKey, getDangerStats, isRunSeed, reviveKey, SwipeEngine, unlockedIdentity } from './engine';
 import type {
   CardSide, ChoiceAction, CodexReadResult, FeedbackView, InteractionKey, MegaphoneMode, ReignsBulletinModel,
   ReignsChallengeInvite, ReignsContentBundle, ReignsRewardResult, ReignsShareMenuContext, ReignsSharePayload,
@@ -8,7 +8,7 @@ import type {
 } from './types';
 
 type Listener = (snapshot: SwipeAppSnapshot, event: SwipeUiEvent | null) => void;
-type RunRequest = { seed?: number } | { invite: ReignsChallengeInvite };
+type RunRequest = { seed?: number; preferredIdentityId?: string | null } | { invite: ReignsChallengeInvite };
 type Layer = { overlay: 'codex' | 'sound' | 'megaphone' } | { overlay: 'restart'; request: RunRequest }
   | { overlay: 'relicDetail'; relicId: string };
 type PaidReward = { request: RewardRequest; previous: SwipeRunSnapshot; next: SwipeRunSnapshot; amount: number; events: SwipeUiEvent[] };
@@ -80,6 +80,7 @@ export class SwipeController implements SwipeControllerPort {
       busy: false, canShare: Boolean(social?.canShare), rewardReady: Boolean(social?.rewardReady),
       rewardConfigured: Boolean(social?.rewardConfigured), pendingChallenge: valid ? incoming : null,
       run: restored.run, legacyEnding: saved.legacyEnding, identity: null, activeCard: null, feedback: null, endingReport: null,
+      nextPreviewCard: null, dangerStats: [], recentOutcomes: restored.run?.recentOutcomes ?? [],
       draft: null, talents: this.talents(content, readOnlyReason), rewardOffers: [], selectedRelicDetailId: null, codex: this.account.codex, content,
     };
     if (social) {
@@ -97,6 +98,7 @@ export class SwipeController implements SwipeControllerPort {
   }
 
   get snapshot(): SwipeAppSnapshot { return this.state; }
+  get preferredIdentityId(): string | null { return this.state.codex.preferredIdentityId ?? null; }
 
   subscribe(listener: Listener): () => void {
     if (this.disposed) return () => {};
@@ -116,10 +118,20 @@ export class SwipeController implements SwipeControllerPort {
     if (this.state.busy) this.state = { ...this.state, busy: false };
   }
 
-  startNewRun(seed?: number): void {
+  startNewRun(seed?: number, identityId?: string | null): void {
     if (!this.canStart()) return;
     if (seed !== undefined && !isRunSeed(seed)) { this.notify('种子必须为 0 到 4294967295 的整数。'); return; }
-    this.requestRun({ seed });
+    if (identityId != null && !unlockedIdentity(identityId, this.state.codex.unlockedTalentIds, this.state.content)) {
+      this.notify('该身份尚未解锁或已不可用。');
+      return;
+    }
+    this.requestRun({ seed, preferredIdentityId: identityId });
+  }
+
+  setPreferredIdentityId(identityId: string | null): void {
+    if (this.actionBlocked() || this.pendingReward || this.state.feedback || this.state.overlay === 'restart') return;
+    if (this.state.readOnlyReason !== null) { this.notify(this.state.readOnlyReason); return; }
+    if (this.rememberIdentity(identityId)) this.publish({ codex: this.account.codex, notice: '' });
   }
 
   startChallengeRun(invite: ReignsChallengeInvite): void {
@@ -165,7 +177,7 @@ export class SwipeController implements SwipeControllerPort {
     const fromDetail = this.state.overlay === 'relicDetail' && this.layers.length === 1 && this.state.selectedRelicDetailId === action.relicId;
     const run = this.runForOverlay(fromDetail ? 'relicDetail' : null);
     if (!run) return;
-    this.commit(SwipeEngine.useRelic(run, key, action, this.state.content), [{ kind: 'relic_used', action }]);
+    this.commit(SwipeEngine.useRelic(run, key, action, this.state.content), [{ kind: 'relic_used', action }, { kind: 'relic_skill', action }]);
   }
 
   ackFeedback(key: InteractionKey): void {
@@ -173,6 +185,12 @@ export class SwipeController implements SwipeControllerPort {
     if (this.actionBlocked() || !run || feedback?.outcome.key !== key) return;
     const next = this.nodeEvent(run);
     this.publish({ feedback: null }, next ? [next] : []);
+  }
+
+  /** 异步动效传入已结算牌的键，避免旧回调关闭后一幕反馈。 */
+  dismissInlineFeedback(key?: InteractionKey): void {
+    const { feedback } = this.state;
+    if (feedback?.presentation === 'inline') this.ackFeedback(key ?? feedback.outcome.key);
   }
 
   pickDraftRelic(key: InteractionKey, relicId: string): void {
@@ -241,7 +259,9 @@ export class SwipeController implements SwipeControllerPort {
     if (!this.currentAsync(epoch, run, overlay)) return;
     if (status !== 'completed') {
       this.report('reigns_reward_result', { ...fields, status });
-      this.publish({ busy: false, notice: status === 'cancelled' ? '视频未看完，本次奖励未发放。' : NO_INVENTORY });
+      const notice = status === 'cancelled' ? '视频未看完，本次奖励未发放。'
+        : status === 'error' ? '未能确认视频播完，本次奖励未发放。' : NO_INVENTORY;
+      this.publish({ busy: false, notice });
       return;
     }
     // 回调只接受启动时的对象和目标键；库存变化不作已看完凭证。
@@ -371,6 +391,13 @@ export class SwipeController implements SwipeControllerPort {
     this.publish({ notice: this.state.saveStatus === 'incompatible' ? SAVE_NOTICE.incompatible : '确认后才替换本机当前局。' });
   }
 
+  private rememberIdentity(identityId: string | null): boolean {
+    const { codex, warning } = this.store.setPreferredIdentityId(identityId);
+    if (warning) { this.notify(warning); return false; }
+    this.account = { ...this.account, codex };
+    return true;
+  }
+
   private beginRun(request: RunRequest, overwrite: boolean): void {
     const { content, legacyEnding, run } = this.state;
     const prior = legacyEnding ?? (run?.ended ? { runId: run.runId, summary: physicalEnding(run.ended) } : null);
@@ -379,8 +406,10 @@ export class SwipeController implements SwipeControllerPort {
     if (prior && !this.account.endingRecorded) { this.blockStorage(this.account.warning ?? '原结局还未记入图鉴，暂不能覆盖。'); return; }
     const challenge = 'invite' in request ? request.invite : null;
     const seed = 'invite' in request ? request.invite.seed : request.seed ?? (Math.random() * 0x100000000) >>> 0;
-    const { unlockedRelics, unlockedTalentIds } = this.account.codex;
-    const identityId = challenge?.identityId ?? SwipeEngine.rollIdentity(seed, content, unlockedTalentIds).id;
+    const preference = 'invite' in request ? undefined : request.preferredIdentityId;
+    if (preference !== undefined && !this.rememberIdentity(preference)) return;
+    const { unlockedRelics, unlockedTalentIds, preferredIdentityId } = this.account.codex;
+    const identityId = challenge?.identityId ?? preferredIdentityId ?? SwipeEngine.rollIdentity(seed, content, unlockedTalentIds).id;
     const next = SwipeEngine.createInitialRun({ seed, runId: `a-${Date.now().toString(36)}-${(++runSequence).toString(36)}`,
       identityId, rules: { unlockedRelicIds: unlockedRelics.filter(id => content.relics.some(relic => relic.id === id)), talentIds: unlockedTalentIds },
       challengeSource: challenge }, content);
@@ -393,10 +422,19 @@ export class SwipeController implements SwipeControllerPort {
 
   private choose(overlay: 'megaphone' | null, key: InteractionKey, action: ChoiceAction): void {
     const run = this.runForOverlay(overlay);
-    if (!run) return;
+    const card = this.state.activeCard;
+    if (!run || card?.key !== key) return;
     const next = SwipeEngine.applyChoice(run, key, action, this.state.content, this.social?.rewardReady === true);
-    if (next === run || !next.lastOutcome) return;
-    this.commit(next, [{ kind: 'choice_committed', outcome: next.lastOutcome }], { outcome: next.lastOutcome, next: nodeFor(next) });
+    const outcome = next.lastOutcome;
+    if (next === run || !outcome) return;
+    const node = nodeFor(next);
+    const wasBoss = Boolean(card.card.isBoss);
+    const hijackRelicId = card.activeHijack?.side === action.side ? card.activeHijack.relicId : null;
+    const events: SwipeUiEvent[] = [{ kind: 'choice_committed', outcome }];
+    if (action.side === 'megaphone') events.push({ kind: 'megaphone', mode: action.mode, line: card.megaphone[action.mode].line });
+    if (hijackRelicId) events.push({ kind: 'hijack_triggered', relicId: hijackRelicId });
+    this.commit(next, events, { outcome, next: node, wasBoss, wasGolden: card.isGolden, hijackRelicId,
+      presentation: node !== 'card' || wasBoss || next.activeCombos.length > run.activeCombos.length ? 'modal' : 'inline' });
   }
 
   private runForOverlay(overlay: SwipeOverlay | null): SwipeRunSnapshot | null {
@@ -538,10 +576,14 @@ export class SwipeController implements SwipeControllerPort {
       death_id: run.ended.deathId, combos: run.ended.activeCombos.length, megaphone_uses: run.usedMegaphoneCount });
     const followups = [...events];
     const comboIds = newRun ? run.activeCombos : run.activeCombos.slice(previous?.activeCombos.length ?? 0);
+    const combosActivatedDetails: FeedbackView['combosActivatedDetails'] = feedback && comboIds.length ? [] : undefined;
     for (const id of comboIds) {
       const combo = this.state.content.combos.find(entry => entry.id === id)!;
-      followups.push({ kind: 'combo_activated', comboId: id, comboName: combo.name, titleId: combo.titleId });
+      const relicIds = [...combo.requireRelics, ...(combo.requireAnyRelic?.filter(relicId => run.relics.includes(relicId)) ?? [])];
+      combosActivatedDetails?.push({ id, name: combo.name, summary: combo.summary, relicIds });
+      followups.push({ kind: 'combo_activated', comboId: id, comboName: combo.name, titleId: combo.titleId, name: combo.name, relicIds });
     }
+    if (feedback && combosActivatedDetails) feedback = { ...feedback, combosActivatedDetails };
     if (!feedback && (newRun || run.ended || run.cardHistory.length !== previous?.cardHistory.length)) {
       const event = this.nodeEvent(run);
       if (event) followups.push(event);
@@ -580,7 +622,13 @@ export class SwipeController implements SwipeControllerPort {
     const identityId = run?.identityId ?? legacy?.identityId;
     next.identity = next.content.identities.find(identity => identity.id === identityId) ?? null;
     const visible = !this.storageBlocked && !next.feedback;
-    next.activeCard = visible && run ? (before.run === run && before.activeCard ? before.activeCard : SwipeEngine.buildActiveCardView(run, next.content)) : null;
+    const preview = !this.storageBlocked && next.feedback?.presentation === 'inline';
+    const card = (visible || preview) && run
+      ? (before.run === run && (before.activeCard ?? before.nextPreviewCard)) || SwipeEngine.buildActiveCardView(run, next.content) : null;
+    next.activeCard = visible ? card : null;
+    next.nextPreviewCard = preview ? card : null;
+    if (run?.stats !== (before.screen === 'game' ? before.run?.stats : undefined)) next.dangerStats = run ? getDangerStats(run.stats) : [];
+    if (before.run !== next.run) next.recentOutcomes = next.run?.recentOutcomes ?? [];
     next.draft = visible && run?.draft ? { key: draftKey(run), state: run.draft, canFreeReroll: canRerollDraft(run, 'free') } : null;
     const summary = visible ? run?.ended ?? legacy?.summary : null;
     next.endingReport = summary && next.identity ? (before.run === next.run && before.identity === next.identity && before.endingReport

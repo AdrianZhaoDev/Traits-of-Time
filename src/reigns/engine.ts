@@ -1,7 +1,7 @@
 import { DomainError } from '../game/core/engine/DomainError';
 import { Mulberry32, uniformInt } from '../game/core/engine/RandomSource';
 import { sampleWeighted } from '../game/core/engine/WeightedSampler';
-import { MEGAPHONE_MODES, SWIPE_STAT_LABELS, SWIPE_STATS } from './types';
+import { MEGAPHONE_MODES, RECENT_OUTCOME_LIMIT, SWIPE_STAT_LABELS, SWIPE_STATS } from './types';
 import type {
   Act, ActiveCardView, BoostTag, ChoiceAction, ChoiceProjection, ChoiceView, DeathDef, DeltaTraceStep, DraftState,
   GuardTag, IdentityStarterDef, InitialRunOptions, InteractionKey, MegaphoneMode, MegaphoneOverride, ReignsContentBundle,
@@ -16,6 +16,10 @@ export const endingKey = (run: SwipeRunSnapshot): InteractionKey => `${run.runId
 export const actForTurn = (turn: number): Act => turn <= 10 ? 1 : turn <= 20 ? 2 : 3;
 export const isRunSeed = (seed: number): boolean => Number.isInteger(seed) && seed >= 0 && seed <= 0xffffffff;
 
+export function getDangerStats(stats: SwipeStats): SwipeStat[] {
+  return SWIPE_STATS.filter(stat => stats[stat] <= 15 || stats[stat] >= 85);
+}
+
 function talentAmount(ids: readonly TalentId[], kind: Exclude<TalentEffect['kind'], 'unlock_identity'>, content: ReignsContentBundle): number {
   for (const talent of content.manifest.talents) {
     if (talent.effect.kind === kind && ids.includes(talent.id)) return talent.effect.amount;
@@ -24,6 +28,7 @@ function talentAmount(ids: readonly TalentId[], kind: Exclude<TalentEffect['kind
 }
 
 export function unlockedIdentity(id: string, talents: readonly TalentId[], content: ReignsContentBundle): boolean {
+  if (!content.identities.some(identity => identity.id === id)) return false;
   const unlock = content.manifest.talents.find(({ effect }) => effect.kind === 'unlock_identity' && effect.identityId === id);
   return !unlock || talents.includes(unlock.id);
 }
@@ -605,7 +610,7 @@ export class SwipeEngine {
       draft: null, redrawnThisTurn: false, statLock: null,
       freeDraftRerolls: talentAmount(talentIds, 'free_draft_reroll', content) === 1 ? 1 : 0,
       revivedOnce: false, pendingRevive: null, challengeSource: challengeSource && { ...challengeSource },
-      lastOutcome: null, ended: null,
+      lastOutcome: null, recentOutcomes: [], ended: null,
     };
     drawCard(next, identity, content);
     return next;
@@ -712,6 +717,9 @@ export class SwipeEngine {
       resultText: failed ? choice.risk!.failureText : choice.resultText, delta: stats.delta, statsAfter: stats.stats,
       kind: death ? 'peril' : shouts || card.isBoss || card.isGolden || selected.source === 'hijack' || stats.protectedBy ? 'highlight' : 'standard',
       notes, deathId: death?.id ?? null };
+    next.recentOutcomes = run.recentOutcomes?.slice(1 - RECENT_OUTCOME_LIMIT) ?? [];
+    next.recentOutcomes.push({ turn: run.turn, speakerName: card.speakerName, choiceLabel: choice.label,
+      resultText: next.lastOutcome.resultText, delta: stats.delta });
     if (death) {
       if (!allowPendingRevive || run.revivedOnce || run.challengeSource) return endRun(next, identity, death, false, content);
       const { id: deathId, name: deathName, epitaph, triggerEdge, triggerStat } = death;

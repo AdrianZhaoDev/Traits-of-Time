@@ -11,9 +11,9 @@ const base = 'https://example.test/game/';
 const queryFor = value => Object.fromEntries(new URLSearchParams(encodeReignsChallengeQuery(value)));
 const challengeUrl = `${base}?${encodeReignsChallengeQuery(invite)}`;
 
-function wechat(t, { wx = wechatHost(), createCanvas = canvasHost, adUnitId = AD_UNIT_ID, launchedAt = 111 } = {}) {
+function wechat(t, { wx = wechatHost(), createCanvas = canvasHost, adUnitId = AD_UNIT_ID, launchedAt = 111, rewardTimeoutMs } = {}) {
   installGlobals(t, { wx });
-  const social = createReignsSocialPlatform({ kind: 'wechat', createCanvas }, launchedAt, { adUnitId });
+  const social = createReignsSocialPlatform({ kind: 'wechat', createCanvas }, launchedAt, { adUnitId, rewardTimeoutMs });
   t.after(() => social.dispose());
   return { social, wx };
 }
@@ -135,13 +135,13 @@ test('Web 冷启动与 popstate 读取连结，拒绝重复的任一协议键', 
   assert.deepEqual(seen, [invite, invite]);
 });
 
-test('右上角转发菜单常驻首页、活动局、终局；第二期 PNG 出错也只发本期邀请', async t => {
+test('转发海报失败时不复用旧图，仍发本期文字；导出恢复后可重试', async t => {
   let exports = 0;
   const { social, wx } = wechat(t, { adUnitId: '', createCanvas() {
     return Object.assign(canvasHost(), { toTempFilePathSync(options) {
       assert.deepEqual(options, { fileType: 'png' });
-      if (++exports === 2) throw new Error('temp file failed');
-      return 'wxfile://tmp/report-1.png';
+      if (++exports >= 2 && exports <= 4) throw new Error('temp file failed');
+      return `wxfile://tmp/report-${exports}.png`;
     } });
   } });
   const { controller } = game(t, social);
@@ -153,6 +153,8 @@ test('右上角转发菜单常驻首页、活动局、终局；第二期 PNG 出
   assert.deepEqual(menu(), { title: '同身份开新局｜敢撑过第30幕吗？', query: encodeReignsChallengeQuery(currentInvite) });
   for (const input of EXIT_INPUTS.slice(0, -1)) commit(controller, input);
   commit(controller, EXIT_INPUTS.at(-1), false);
+  assert.equal(controller.snapshot.feedback.next, 'ending');
+  assert.equal(controller.snapshot.feedback.presentation, 'modal');
   assert.match(menu().title, /同身份开新局/);
   assert.equal(exports, 0);
   controller.ackFeedback(controller.snapshot.feedback.outcome.key);
@@ -181,9 +183,13 @@ test('右上角转发菜单常驻首页、活动局、终局；第二期 PNG 出
   assert.deepEqual(parseReignsChallengeQuery(Object.fromEntries(new URLSearchParams(second.query))), inviteFor(4, controller.snapshot.run.identityId));
   assert.equal(second.imageUrl, undefined);
   await controller.shareEndingReport();
-  assert.deepEqual(wx.shares, [first]);
-  assert.match(controller.snapshot.notice, /无法导出或分享/);
-  assert.equal(exports, 2);
+  assert.deepEqual(wx.shares, [first, second]);
+  assert.match(controller.snapshot.notice, /已调起/);
+  await controller.shareEndingReport();
+  const recovered = { ...second, imageUrl: 'wxfile://tmp/report-5.png' };
+  assert.deepEqual(wx.shares, [first, second, recovered]);
+  assert.deepEqual(menu(), recovered);
+  assert.equal(exports, 5);
   assert.deepEqual(wx.menus, [{ menus: ['shareAppMessage'] }]);
   assert.equal(wx.menu, menu);
 });
@@ -191,15 +197,19 @@ test('右上角转发菜单常驻首页、活动局、终局；第二期 PNG 出
 test('Web 支持文件时分享信封与 PNG，不支持文件时保留文字链接', async t => {
   const shares = [];
   let filesSupported = true;
+  let exports = 0;
   const { social } = web(t, { href: `${base}?utm_source=local#old`, navigator: {
     canShare: data => filesSupported && data.files[0].type === 'image/png', share: async data => { shares.push(data); },
   }, createCanvas() {
     return Object.assign(canvasHost(), { toDataURL(type) {
       assert.equal(type, 'image/png');
+      if (++exports === 1) throw new Error('encoder unavailable');
       return 'data:image/png;base64,iVBORw0KGgo=';
     } });
   } });
   const report = payload();
+  assert.equal(await social.shareReport(report), 'opened');
+  assert.equal(shares.shift().files, undefined);
   assert.equal(await social.shareReport(report), 'opened');
   assert.equal(shares[0].url, challengeUrl);
   assert.ok(shares[0].text.endsWith(challengeUrl));
@@ -500,7 +510,7 @@ test('旧基础库回退基础广告配置；预载失败和无效位不反复�
   const first = wx.ads[0];
   first.loadFailed(new Error('no inventory'));
   await Promise.resolve();
-  assert.equal(first.destroyed, true);
+  assert.equal(first.destroyed, false);
   assert.equal(social.rewardReady, false);
   assert.equal(await social.watchReward('revive'), 'unavailable');
   assert.equal(wx.ads.length, 1);
@@ -509,6 +519,63 @@ test('旧基础库回退基础广告配置；预载失败和无效位不反复�
   assert.equal(await disabled.watchReward('revive'), 'unavailable');
   assert.equal(wx.ads.length, 1);
   disabled.dispose();
+});
+
+test('广告未回调则解除待救忙态，不发奖励；多例旧关闭回调不能补发', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { wx, social } = wechat(t, { rewardTimeoutMs: 100 });
+  const { controller, store } = game(t, social);
+  const ad = wx.ads[0];
+  await makeReady(social, ad);
+  controller.startNewRun(EXIT_SEED);
+  for (const input of EXIT_INPUTS.slice(0, -1)) commit(controller, input);
+  commit(controller, EXIT_INPUTS.at(-1), false);
+  const { feedback } = controller.snapshot;
+  assert.equal(feedback.next, 'revive');
+  assert.equal(feedback.presentation, 'modal');
+  controller.dismissInlineFeedback();
+  assert.equal(controller.snapshot.feedback, feedback);
+  controller.ackFeedback(feedback.outcome.key);
+
+  const { run, rewardOffers: [{ request }] } = controller.snapshot;
+  const staleClose = ad.close;
+  const playing = controller.watchReward(request);
+  t.mock.timers.tick(99);
+  assert.equal(controller.snapshot.busy, true);
+  t.mock.timers.tick(1);
+  await playing;
+  assert.equal(controller.snapshot.busy, false);
+  assert.match(controller.snapshot.notice, /未能确认视频播完/);
+  assert.equal(ad.destroyed, true);
+  await makeReady(social, wx.ads[1]);
+  staleClose({ isEnded: true });
+  assert.deepEqual(store.readRun().run, run);
+  assert.deepEqual(reportEvents(wx, 'result').map(({ status }) => status), ['error']);
+  assert.deepEqual(reportEvents(wx, 'granted'), []);
+  controller.declineRevive(request.key);
+  assert.equal(controller.snapshot.overlay, 'ending');
+});
+
+test('单例超时后仍可游玩，等旧广告退出才重新报价且始终不销毁单例', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const wx = wechatHost({ rejectExtendedOptions: true });
+  const create = wx.createRewardedVideoAd.bind(wx);
+  wx.createRewardedVideoAd = options => 'multiton' in options || !wx.ads.length ? create(options) : wx.ads[0];
+  const { social } = wechat(t, { wx, rewardTimeoutMs: 100 });
+  const ad = wx.ads[0];
+  await makeReady(social, ad);
+  const playing = social.watchReward('revive');
+  t.mock.timers.tick(100);
+  assert.equal(await playing, 'error');
+  assert.equal(await social.watchReward('draft_offer'), 'unavailable');
+  assert.equal(ad.showCount, 1);
+  ad.close({ isEnded: true });
+  await makeReady(social, ad);
+  const next = social.watchReward('draft_offer');
+  ad.close({ isEnded: true });
+  assert.equal(await next, 'completed');
+  social.dispose();
+  assert.equal(ad.destroyed, false);
 });
 
 test('适配器销毁时卸载菜单与 onShow，播放中的奖励和旧槽均不再有效', async t => {

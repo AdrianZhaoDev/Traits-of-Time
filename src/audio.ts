@@ -6,6 +6,7 @@ export interface AudioSettings {
   music: number;
   effects: number;
   ambience: number;
+  vibrateEnabled: boolean;
 }
 
 type MusicTrack = "home" | "life" | "ending";
@@ -21,6 +22,9 @@ const CUE_GAIN: Readonly<Record<AudioCue, number>> = {
   achievement: 0.8, death: 0.55, item: 0.8,
 };
 const VOICE_COUNT = 4;
+const DUCK_RELEASE_MS = 320;
+const MIX_STEP_MS = 32;
+const HEARTBEAT_PERIOD_MS = 1_000;
 
 interface NativeAudioContext {
   src: string;
@@ -51,7 +55,10 @@ class AudioVoice {
   private readonly web: HTMLAudioElement | null;
   private readonly native: NativeAudioContext | null;
   private source: string | null = null;
+  private nativePlaying = false;
+  private volume: number | undefined;
   private readonly failed = (error: unknown): void => {
+    this.nativePlaying = false;
     if (this.source) this.onFailure(this.source, error);
   };
   private readonly webFailed = (): void => this.failed(this.web?.error);
@@ -98,6 +105,8 @@ class AudioVoice {
   }
 
   setVolume(value: number): void {
+    if (value === this.volume) return;
+    this.volume = value;
     if (this.web) this.web.volume = value;
     if (this.native) this.native.volume = value;
   }
@@ -105,22 +114,28 @@ class AudioVoice {
   play(restart = false): void {
     if (!this.source || this.unavailable.has(this.source)) return;
     if (this.web) {
+      if (!restart && this.web.paused === false) return;
       if (restart && this.web.readyState > 0) this.web.currentTime = 0;
       void this.web.play().catch(this.playRejected);
-    } else if (this.native) {
+    } else if (this.native && (restart || !this.nativePlaying)) {
       if (restart) {
         try { this.native.seek(0); } catch { /* 部分基础库未就绪时直接播放。 */ }
       }
-      this.native.play();
+      this.nativePlaying = true;
+      try { this.native.play(); } catch (error) { this.failed(error); }
     }
   }
 
   pause(): void {
     this.web?.pause();
-    this.native?.pause();
+    if (this.nativePlaying) {
+      this.nativePlaying = false;
+      this.native?.pause();
+    }
   }
 
   stop(): void {
+    this.nativePlaying = false;
     if (this.web) {
       this.web.pause();
       if (this.web.readyState > 0) this.web.currentTime = 0;
@@ -144,8 +159,8 @@ class AudioVoice {
 }
 
 export class GameAudio {
-  private readonly settings: AudioSettings = { music: 0.45, effects: 0.65, ambience: 0.3 };
-  private readonly lastAudible: AudioSettings = { music: 0.45, effects: 0.65, ambience: 0.3 };
+  private readonly lastAudible: Record<AudioChannel, number> = { music: 0.45, effects: 0.65, ambience: 0.3 };
+  private readonly settings: AudioSettings = { ...this.lastAudible, vibrateEnabled: true };
   private readonly unavailable = new Set<string>();
   private readonly music: AudioVoice;
   private readonly ambience: AudioVoice;
@@ -155,6 +170,10 @@ export class GameAudio {
   private readonly unsubscribeInterruption: () => void;
   private musicTrack: MusicTrack | null = null;
   private ambienceRegion: string | null = null;
+  private duckFactor = 1;
+  private duckUntil = 0;
+  private dangerSince: number | null = null;
+  private mixTimer: ReturnType<typeof setTimeout> | null = null;
   private nextVoice = 0;
   private unlocked = false;
   private visibilitySuspended = false;
@@ -216,6 +235,7 @@ export class GameAudio {
   private syncSuspension(): void {
     if (this.disposed) return;
     if (this.suspended) {
+      this.stopMixTimer();
       this.music.pause();
       this.ambience.pause();
       for (const voice of this.voices) voice.stop();
@@ -235,6 +255,14 @@ export class GameAudio {
     return { ...this.settings };
   }
 
+  get vibrateEnabled(): boolean { return this.settings.vibrateEnabled; }
+
+  setVibrateEnabled(enabled: boolean): void {
+    if (this.disposed || this.settings.vibrateEnabled === enabled) return;
+    this.settings.vibrateEnabled = enabled;
+    this.writeSettings();
+  }
+
   /** Call synchronously from a real tap/key gesture before playing a cue. */
   unlock(): void {
     if (this.disposed) return;
@@ -244,17 +272,36 @@ export class GameAudio {
 
   playMusic(track: MusicTrack): void {
     if (this.disposed) return;
-    this.musicTrack = track;
-    this.music.setSource(this.platform.asset(`audio/music/${track}.mp3`));
+    if (track !== this.musicTrack) {
+      this.musicTrack = track;
+      this.music.setSource(this.platform.asset(`audio/music/${track}.mp3`));
+    }
     this.playCurrentLoops();
   }
 
   playAmbience(region: string | null): void {
     if (this.disposed) return;
     const file = region ? AMBIENCE[region] : undefined;
-    this.ambienceRegion = file ? region : null;
-    this.ambience.setSource(file ? this.platform.asset(`audio/ambience/${file}.mp3`) : null);
+    const next = file ? region : null;
+    if (next !== this.ambienceRegion) {
+      this.ambienceRegion = next;
+      this.ambience.setSource(file ? this.platform.asset(`audio/ambience/${file}.mp3`) : null);
+    }
     this.playCurrentLoops();
+  }
+
+  duckMusic(factor = 0.35, durationMs = 750): void {
+    if (this.disposed || !Number.isFinite(factor) || !Number.isFinite(durationMs)) return;
+    this.duckFactor = Math.max(0, Math.min(1, factor));
+    this.duckUntil = Date.now() + Math.max(0, durationMs);
+    this.updateLoopGains();
+  }
+
+  /** Pulse the running ambience without depending on a separate heartbeat file. */
+  setDangerHeartbeat(active: boolean): void {
+    if (this.disposed || active === (this.dangerSince !== null)) return;
+    this.dangerSince = active ? Date.now() : null;
+    this.updateLoopGains();
   }
 
   playCue(cue: AudioCue): void {
@@ -274,12 +321,7 @@ export class GameAudio {
     const volume = Math.max(0, Math.min(1, value));
     if (volume > 0) this.lastAudible[channel] = volume;
     this.settings[channel] = volume;
-    try {
-      this.platform.storage.setItem(SETTINGS_KEY, JSON.stringify(this.settings));
-    } catch (error) {
-      if (!this.storageWarning) console.warn("音量设置无法保存，仅在本次运行中生效。", error);
-      this.storageWarning = true;
-    }
+    this.writeSettings();
     if (channel === "effects") {
       for (let i = 0; i < this.voices.length; i += 1) {
         this.voices[i].setVolume(volume ** 2 * this.cueGains[i]);
@@ -302,6 +344,7 @@ export class GameAudio {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.stopMixTimer();
     this.unsubscribeVisibility();
     this.unsubscribeInterruption();
     this.music.dispose();
@@ -311,13 +354,52 @@ export class GameAudio {
 
   private playCurrentLoops(): void {
     if (this.disposed || !this.unlocked || this.suspended) return;
-    // Square slider values at the player boundary for perceptually useful travel.
-    this.music.setVolume(this.settings.music ** 2);
-    this.ambience.setVolume(this.settings.ambience ** 2);
+    this.updateLoopGains();
     if (this.musicTrack && this.settings.music > 0) this.music.play();
     else this.music.pause();
     if (this.ambienceRegion && this.settings.ambience > 0) this.ambience.play();
     else this.ambience.pause();
+  }
+
+  private updateLoopGains(): void {
+    if (this.disposed || !this.unlocked || this.suspended) return;
+    const now = Date.now();
+    let duckGain = this.duckFactor;
+    if (duckGain < 1 && now > this.duckUntil) {
+      const t = Math.min(1, (now - this.duckUntil) / DUCK_RELEASE_MS);
+      duckGain += (1 - duckGain) * (1 - (1 - t) ** 2);
+      if (t === 1) this.duckFactor = 1;
+    }
+    const dangerSince = this.dangerSince;
+    const heartbeat = dangerSince !== null && this.ambienceRegion !== null && this.settings.ambience > 0;
+    const phase = heartbeat ? Math.max(0, now - dangerSince) % HEARTBEAT_PERIOD_MS : 0;
+    const pulse = heartbeat ? Math.max(0, 1 - phase / 120, 0.7 - Math.abs(phase - 190) / 100) : 0;
+    // The transient mix never changes the player's volume sliders or the effects bus.
+    this.music.setVolume(this.settings.music ** 2 * duckGain);
+    this.ambience.setVolume(this.settings.ambience ** 2 * duckGain * (1 - 0.16 * pulse));
+    const musicAudible = this.musicTrack !== null && this.settings.music > 0;
+    const ambienceAudible = this.ambienceRegion !== null && this.settings.ambience > 0;
+    if (heartbeat || (duckGain < 1 && (musicAudible || ambienceAudible))) {
+      this.mixTimer ??= setTimeout(() => {
+        this.mixTimer = null;
+        this.updateLoopGains();
+      }, MIX_STEP_MS);
+    } else this.stopMixTimer();
+  }
+
+  private stopMixTimer(): void {
+    if (this.mixTimer === null) return;
+    clearTimeout(this.mixTimer);
+    this.mixTimer = null;
+  }
+
+  private writeSettings(): void {
+    try {
+      this.platform.storage.setItem(SETTINGS_KEY, JSON.stringify(this.settings));
+    } catch (error) {
+      if (!this.storageWarning) console.warn("声音和震动设置无法保存，仅在本次运行中生效。", error);
+      this.storageWarning = true;
+    }
   }
 
   private readSettings(): void {
@@ -332,8 +414,10 @@ export class GameAudio {
         this.settings[channel] = Math.max(0, Math.min(1, value));
         if (this.settings[channel] > 0) this.lastAudible[channel] = this.settings[channel];
       }
+      const vibrateEnabled: unknown = Object.getOwnPropertyDescriptor(parsed, "vibrateEnabled")?.value;
+      if (typeof vibrateEnabled === "boolean") this.settings.vibrateEnabled = vibrateEnabled;
     } catch (error) {
-      console.warn("无法读取音量设置，本次使用默认音量。", error);
+      console.warn("无法读取声音和震动设置，本次使用默认设置。", error);
     }
   }
 }

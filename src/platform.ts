@@ -65,7 +65,7 @@ function wechatPlatform(runtime: WechatRuntime): GamePlatform {
     const width = metrics.windowWidth ?? metrics.screenWidth;
     const height = metrics.windowHeight ?? metrics.screenHeight;
     if (!width || !height) throw new Error("微信未提供有效的窗口尺寸。");
-    const pixelRatio = Math.max(1, metrics.pixelRatio ?? 1);
+    const pixelRatio = Math.min(metrics.pixelRatio || 1, 2.5);
     let menuBottom = 0;
     try {
       const rect = runtime.getMenuButtonBoundingClientRect?.();
@@ -93,12 +93,21 @@ function wechatPlatform(runtime: WechatRuntime): GamePlatform {
     context,
     storage: {
       getItem(key) {
-        const value = runtime.getStorageSync(key);
-        if (value === "" || value === null || value === undefined) return null;
-        return typeof value === "string" ? value : JSON.stringify(value) ?? String(value);
+        try {
+          const value = runtime.getStorageSync(key);
+          if (value === "" || value === null || value === undefined) return null;
+          return typeof value === "string" ? value : JSON.stringify(value) ?? String(value);
+        } catch (cause) {
+          // A read failure is not a missing save. Store callers block writes until a successful re-read.
+          throw new Error("无法读取微信本机存储。", { cause });
+        }
       },
       setItem(key, value) {
-        runtime.setStorageSync(key, value);
+        try {
+          runtime.setStorageSync(key, value);
+        } catch (cause) {
+          throw new Error("无法写入微信本机存储。", { cause });
+        }
       },
     },
     asset: (path) => `media/${path.replace(/^(?:\.\/|\/)+/, "")}`,

@@ -3,7 +3,7 @@ import {
   actForTurn, cardMeetsGate, defaultRelics, injectionCapacity, isRunSeed, megaphoneCap, megaphoneInterval,
   relicSlotLimit, unlockedIdentity, yearForTurn,
 } from './engine';
-import { EXPRESSIONS, MEGAPHONE_MODES, PORTRAIT_KEYS, SWIPE_STATS } from './types';
+import { EXPRESSIONS, MEGAPHONE_MODES, PORTRAIT_KEYS, RECENT_OUTCOME_LIMIT, SWIPE_STATS } from './types';
 import type {
   ChoiceOutcome, CodexReadResult, LegacyEndingRecord, ReignsCodexSnapshot, ReignsContentBundle, RunReadResult,
   SaveReadStatus, SwipeEndingSummary, SwipeRunSnapshot, SwipeStat, SwipeStats, SwipeStoragePort, SwipeStorePort, TalentId,
@@ -129,6 +129,11 @@ function isOutcome(value: unknown): value is ChoiceOutcome {
     && (value.deathId === null || typeof value.deathId === 'string');
 }
 
+function isRecentOutcome(value: unknown): boolean {
+  return object(value) && int(value.turn, 1, 30) && typeof value.speakerName === 'string'
+    && typeof value.choiceLabel === 'string' && typeof value.resultText === 'string' && delta(value.delta);
+}
+
 function runShape(value: unknown): value is SwipeRunSnapshot {
   if (!object(value) || value.version !== 2 || typeof value.runId !== 'string' || !value.runId || !int(value.seed, 0, 0xffffffff)
     || !rng(value.prng) || !rng(value.draftPrng) || !rng(value.riskPrng) || typeof value.identityId !== 'string'
@@ -141,6 +146,8 @@ function runShape(value: unknown): value is SwipeRunSnapshot {
     || !unique(value.pendingInjectedCards) || (value.currentCardId !== null && typeof value.currentCardId !== 'string')
     || typeof value.redrawnThisTurn !== 'boolean' || !int(value.freeDraftRerolls, 0, 1) || typeof value.revivedOnce !== 'boolean'
     || (value.lastOutcome !== null && !isOutcome(value.lastOutcome)) || (value.ended !== null && !isEnding(value.ended))
+    || (value.recentOutcomes !== undefined && (!Array.isArray(value.recentOutcomes)
+      || value.recentOutcomes.length > RECENT_OUTCOME_LIMIT || !value.recentOutcomes.every(isRecentOutcome)))
     || (value.pendingRevive !== null && !revive(value.pendingRevive))) return false;
   const { draft, statLock, challengeSource } = value;
   return (draft === null || (object(draft) && int(draft.turn, 2, 14) && unique(draft.offers)
@@ -286,7 +293,7 @@ export class SwipeStore implements SwipeStorePort {
     });
     if (!sameList([...cardHistory, ...queued].filter(id => this.cards.get(id)?.isGolden), comboGold)) return false;
 
-    if (turn === 1) return lastOutcome === null && currentCardId === content.manifest.opening_card_id
+    if (turn === 1) return lastOutcome === null && !run.recentOutcomes?.length && currentCardId === content.manifest.opening_card_id
       && run.relics.length === 0 && queued.length === 0 && !run.statLock && !run.revivedOnce && !run.emergencyRechargeUsed
       && SWIPE_STATS.every(key => run.stats[key] === identity.initialStats[key]);
     const settledTurn = turn - Number(Boolean(current || draft));
@@ -296,6 +303,8 @@ export class SwipeStore implements SwipeStorePort {
       || lastOutcome.key !== `${run.runId}:c:${settledIssue}` || lastOutcome.portraitKey !== settledCard.portraitKey
       || lastOutcome.speakerName !== settledCard.speakerName || (fixed && settledTurn === turn && settledCard.id !== fixed)
       || SWIPE_STATS.some(key => !int(lastOutcome.statsAfter[key] - (lastOutcome.delta[key] ?? 0), 0, 100))) return false;
+    const recent = run.recentOutcomes;
+    if (recent && (!recent.length || recent.some((entry, index) => entry.turn !== settledTurn - recent.length + index + 1))) return false;
     const outcomeDeath = lastOutcome.deathId === null ? null : content.deaths.find(death => death.id === lastOutcome.deathId);
     if ((lastOutcome.deathId !== null && (!outcomeDeath || outcomeDeath.triggerEdge === 'victory'))
       || (lastOutcome.kind === 'peril') !== Boolean(outcomeDeath)) return false;
@@ -424,11 +433,15 @@ export class SwipeStore implements SwipeStorePort {
       talent => talent.id === id && talent.requires.every(required => unlockedTalentIds.includes(required))))) {
       return { codex: this.emptyCodex(), raw, recovered, receipt: {}, warning: '本机改装记录无法识别，原记录已保留。' };
     }
+    const storedIdentity = value.preferredIdentityId;
+    const preferredIdentityId = typeof storedIdentity === 'string' && unlockedIdentity(storedIdentity, unlockedTalentIds, this.content)
+      ? storedIdentity : null;
     return { raw, recovered, warning: null, receipt: { lastRecordedRunId, lastEndingHash, recordedEndings, claimedBonusRunIds }, codex: {
       version: 2, runsCompleted, victories, bestTurns, totalTurns, reputation,
       unlockedDeaths: [...new Set(unlockedDeaths)], unlockedRelics: [...new Set([...unlockedRelics, ...this.initialRelics])],
       unlockedCombos: [...new Set(unlockedCombos)], unlockedTitles: [...new Set(unlockedTitles)],
       unlockedTalentIds: value.version === 1 ? [] : [...new Set(unlockedTalentIds)],
+      ...(value.version === 2 && storedIdentity !== undefined && { preferredIdentityId }),
     } };
   }
 
@@ -513,6 +526,19 @@ export class SwipeStore implements SwipeStorePort {
     const next = { ...codex, reputation: codex.reputation - talent.cost, unlockedTalentIds: [...codex.unlockedTalentIds, id] };
     return this.writeCodex(previous, next, receipt) ? { codex: next, purchased: true, warning: null }
       : { codex, purchased: false, warning: '无法确认改装已购买，请重新读取图鉴。' };
+  }
+
+  setPreferredIdentityId(identityId: string | null) {
+    const previous = this.loadCodex();
+    const { codex, warning, receipt } = previous;
+    if (warning || this.readOnly) return { codex, warning: warning ?? '当前为只读模式，无法更改开局身份。' };
+    if (identityId !== null && !unlockedIdentity(identityId, codex.unlockedTalentIds, this.content)) {
+      return { codex, warning: '该身份尚未解锁或已不可用。' };
+    }
+    if ((codex.preferredIdentityId ?? null) === identityId) return { codex, warning: null };
+    const next = { ...codex, preferredIdentityId: identityId };
+    return this.writeCodex(previous, next, receipt) ? { codex: next, warning: null }
+      : { codex, warning: '无法确认开局身份已保存，请重新读取图鉴。' };
   }
 
   claimBonusReputation(runId: string, amount: number) {

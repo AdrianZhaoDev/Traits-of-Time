@@ -78,9 +78,13 @@ function shareTitle({ board }: ReignsSharePayload): string {
 }
 
 const PRELOAD_RETRY_COOLDOWN_MS = 30_000;
+const REWARD_TIMEOUT_MS = 45_000;
 
-function rewardVideo(wx: Wechat | undefined, adUnitId: string) {
-  type Slot = { ad: Ad; multiton: boolean; close: AdClose; error: () => void; resolve?: (result: ReignsRewardResult) => void };
+function rewardVideo(wx: Wechat | undefined, adUnitId: string, timeoutMs: number) {
+  type Slot = {
+    ad: Ad; multiton: boolean; close: AdClose; error: () => void;
+    resolve?: (result: ReignsRewardResult) => void; timer?: ReturnType<typeof setTimeout>; timedOut?: true;
+  };
   const configured = typeof wx?.createRewardedVideoAd === 'function' && /^adunit-[\da-f]{16}$/.test(adUnitId);
   const listeners = new Set<RewardListener>();
   let slot: Slot | undefined;
@@ -107,13 +111,16 @@ function rewardVideo(wx: Wechat | undefined, adUnitId: string) {
     slot = undefined;
     const resolve = current.resolve;
     current.resolve = undefined;
-    try { current.ad.offClose?.(current.close); } catch { /* 继续销毁。 */ }
-    try { current.ad.offError?.(current.error); } catch { /* 继续销毁。 */ }
-    try { current.ad.destroy?.(); } catch { /* 继续结算。 */ }
+    clearTimeout(current.timer);
+    try { current.ad.offClose?.(current.close); } catch { /* 槽已断开，旧回调不会结算。 */ }
+    try { current.ad.offError?.(current.error); } catch { /* 槽已断开，旧回调不会结算。 */ }
+    if (current.multiton) {
+      try { current.ad.destroy?.(); } catch { /* 继续结算。 */ }
+    }
     resolve?.(result);
     setReady(false);
     // 播放结束换槽；预加载失败记录冷却时间，避免无库存时立即循环请求，但冷却后可恢复。
-    if (resolve) {
+    if (resolve || current.timedOut) {
       preload();
     } else if (!disposed) {
       lastFailureAt = Date.now();
@@ -134,7 +141,7 @@ function rewardVideo(wx: Wechat | undefined, adUnitId: string) {
       ad,
       multiton,
       close(value) {
-        if (current.resolve) retire(current, value?.isEnded === true ? 'completed' : 'cancelled');
+        if (current.resolve || current.timedOut) retire(current, value?.isEnded === true ? 'completed' : 'cancelled');
       },
       error() { retire(current, 'unavailable'); },
     };
@@ -172,6 +179,14 @@ function rewardVideo(wx: Wechat | undefined, adUnitId: string) {
       // 微信 ES2020 宿主通过 executor 保存原生回调的结算入口。
       return new Promise(resolve => {
         current.resolve = resolve;
+        current.timer = setTimeout(() => {
+          if (slot !== current) return;
+          if (current.multiton) { retire(current, 'error'); return; }
+          // 单例的旧关闭事件没有播放编号；先解锁游戏，但等原播放退出才重新报价。
+          current.timedOut = true;
+          current.resolve = undefined;
+          resolve('error');
+        }, timeoutMs);
         setReady(false);
         if (slot !== current) return;
         try { void current.ad.show().catch(current.error); } catch { current.error(); }
@@ -186,13 +201,13 @@ function rewardVideo(wx: Wechat | undefined, adUnitId: string) {
 }
 
 export function createReignsSocialPlatform(
-  platform: GamePlatform, launchedAt = Date.now(), options?: { adUnitId?: string },
+  platform: GamePlatform, launchedAt = Date.now(), options?: { adUnitId?: string; rewardTimeoutMs?: number },
 ): ReignsSocialPort {
   const wx = platform.kind === 'wechat' ? (globalThis as typeof globalThis & { wx?: Wechat }).wx : undefined;
   const host = platform.kind === 'web' ? platform.canvas.ownerDocument?.defaultView : null;
   const navigation = host?.navigator;
   const adUnitId = options?.adUnitId ?? (typeof __WECHAT_REWARDED_AD_UNIT_ID__ === 'string' ? __WECHAT_REWARDED_AD_UNIT_ID__ : '');
-  const reward = rewardVideo(wx, adUnitId);
+  const reward = rewardVideo(wx, adUnitId, options?.rewardTimeoutMs ?? REWARD_TIMEOUT_MS);
   const seen = new Set<string>();
   const challenges = new Set<(invite: ReignsChallengeInvite) => void>();
   let pending: ReignsChallengeInvite | null = null;
@@ -200,6 +215,7 @@ export function createReignsSocialPlatform(
   let sharing = false;
   let menuRegistered = false;
   let menuShare = homeShare;
+  let menuReport: ReignsSharePayload | undefined;
   let cached: { key: string; imageUrl?: string; file?: File } | undefined;
 
   function receive(query?: Query, explicitEntry = false) {
@@ -219,7 +235,13 @@ export function createReignsSocialPlatform(
     receive(launch?.query, scene === 1007 || scene === 1008 || scene === 1044 || scene === 1096);
   };
   const pop = () => { if (host && !disposed) receive(webQuery(host), true); };
-  const menu = (): WechatShare => ({ ...menuShare });
+  const menu = (): WechatShare => {
+    if (menuReport && !menuShare.imageUrl) {
+      const { imageUrl } = prepareReport(menuReport);
+      if (imageUrl) menuShare = { ...menuShare, imageUrl };
+    }
+    return { ...menuShare };
+  };
 
   if (host) {
     receive(webQuery(host));
@@ -239,7 +261,7 @@ export function createReignsSocialPlatform(
   function prepareReport(payload: ReignsSharePayload) {
     if (cached?.key === payload.key) return cached;
     const result: NonNullable<typeof cached> = { key: payload.key };
-    cached = result; // 失败也绑定本期号外；同步菜单不能借用上期图片。
+    cached = undefined;
     try {
       if (wx) {
         const canvas = drawReignsReportCard(platform, payload.board) as ShareCanvas;
@@ -253,12 +275,14 @@ export function createReignsSocialPlatform(
         }
       }
     } catch { /* 微信菜单和 Web 可继续发当前挑战文字。 */ }
+    if (result.imageUrl || result.file) cached = result;
     return result;
   }
 
   function setCurrentShare(context: ReignsShareMenuContext) {
     if (disposed) return;
     menuShare = homeShare;
+    menuReport = undefined;
     if (context.kind === 'home') return;
     if (context.kind === 'run') {
       cached = undefined;
@@ -266,6 +290,7 @@ export function createReignsSocialPlatform(
       return;
     }
     const { payload } = context;
+    menuReport = payload;
     const { imageUrl } = prepareReport(payload);
     menuShare = { title: shareTitle(payload), query: encodeReignsChallengeQuery(payload.invite), ...(imageUrl && { imageUrl }) };
   }
@@ -277,8 +302,7 @@ export function createReignsSocialPlatform(
       const query = encodeReignsChallengeQuery(payload.invite);
       if (typeof wx?.shareAppMessage === 'function') {
         const { imageUrl } = prepareReport(payload);
-        if (!imageUrl) return 'unavailable';
-        wx.shareAppMessage({ title: shareTitle(payload), query, imageUrl });
+        wx.shareAppMessage({ title: shareTitle(payload), query, ...(imageUrl && { imageUrl }) });
         return 'opened';
       }
       if (!host || !navigation) return 'unavailable';
@@ -357,6 +381,7 @@ export function createReignsSocialPlatform(
       seen.clear();
       pending = null;
       menuShare = homeShare;
+      menuReport = undefined;
       cached = undefined;
       try { wx?.offShow?.(show); } catch { /* 已禁止处理旧回调。 */ }
       try { if (menuRegistered) wx?.offShareAppMessage?.(menu); } catch { /* 已清掉旧邀请。 */ }

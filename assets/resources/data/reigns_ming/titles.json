@@ -36,7 +36,7 @@
     "name": "全街听你说",
     "category": "combo",
     "description": "攒满5格进度就回1格电。米铺没关，掌柜请你顺便答疑。",
-    "hint": "同局拿到破碗或计算器，并至少喊一回。",
+    "hint": "同局拿到破碗、计算器、手按计数器或折叠号牌中的任意一件，并至少喊一回。",
     "comboId": "COMBO_STREET_STAR"
   },
   {
@@ -243,7 +243,7 @@
     "id": "T_COMBO_DRIFT_KITCHEN",
     "name": "暖壶不送冷饭",
     "category": "combo",
-    "description": "风雨牌体魄扣点×0.80。冷菜和热汤都到齐了，厨子等你验收。",
+    "description": "风雨牌体魄扣点×0.65，饥荒牌银粮扣点×0.75。冷菜和热汤都到齐了，厨子等你验收。",
     "hint": "同局拿到保温壶和保冷饭盒。",
     "comboId": "COMBO_DRIFT_KITCHEN"
   },
@@ -251,7 +251,7 @@
     "id": "T_COMBO_PAPER_TRAIL",
     "name": "人情留副本",
     "category": "combo",
-    "description": "查账牌人脉扣点×0.80。一张回执，现在三家都有正本。",
+    "description": "查账牌人脉扣点×0.65，官府牌银粮扣点×0.75。一张回执，现在三家都有正本。",
     "hint": "同局拿到回执胶章和复写纸。",
     "comboId": "COMBO_PAPER_TRAIL"
   },

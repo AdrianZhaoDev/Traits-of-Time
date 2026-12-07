@@ -552,7 +552,7 @@
         }
       },
       "pitch": {
-        "line": "告示只有一个底稿！谁截图谁把时辰抄全！",
+        "line": "告示只有一个底稿！谁拓印谁把时辰抄全！",
         "choice": {
           "label": "底稿只一份",
           "delta": {
@@ -6088,7 +6088,7 @@
         "network": 18,
         "authority": 6
       },
-      "resultText": "你只领了今儿一趟工，班头终于肯把墙单单列。",
+      "resultText": "你只领了今儿一趟工，班头终于肯把修墙款单独列账。",
       "risk": {
         "kind": "foreshadow",
         "when": {

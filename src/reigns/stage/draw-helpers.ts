@@ -30,12 +30,12 @@ export function drawRegionalBackdrop(
   ctx.fillStyle = meta ? meta.tint : ink.paper;
   ctx.fillRect(0, 0, width, height);
 
-  // Try optional pixel-art regional backdrop from art/bg/<region>.png
+  // Try pixel-art regional backdrop from art/bg/<regionId>.png
   if (region) {
     const bgImg = art.getRegionBackground(region);
     if (bgImg && bgImg.width > 0 && bgImg.height > 0) {
       ctx.save();
-      ctx.globalAlpha = 0.24;
+      ctx.globalAlpha = 0.34;
       ctx.imageSmoothingEnabled = false;
       const scale = Math.max(width / bgImg.width, height / bgImg.height);
       const dw = bgImg.width * scale;
@@ -103,7 +103,19 @@ export function drawRegionalBackdrop(
     }
   }
 
-  // Subtle comic halftone corner dots
+  // Subtle paper grain texture + comic halftone corner dots
+  const grain = art.getPaperGrain();
+  if (grain && grain.width > 0 && grain.height > 0) {
+    ctx.save();
+    ctx.globalAlpha = 0.16;
+    ctx.imageSmoothingEnabled = false;
+    for (let gy = 0; gy < height; gy += grain.height * 2) {
+      for (let gx = 0; gx < width; gx += grain.width * 2) {
+        ctx.drawImage(grain, gx, gy, grain.width * 2, grain.height * 2);
+      }
+    }
+    ctx.restore();
+  }
   ctx.save();
   ctx.fillStyle = ink.text;
   ctx.globalAlpha = 0.035;
@@ -402,28 +414,39 @@ export function drawCadpaBadge(
   w: number,
   h: number,
   invoke: () => void,
+  art?: ReignsArtRegistry,
 ): void {
+  const badgeImg = art?.getCadpaBadge();
   ctx.save();
-  ctx.fillStyle = ink.text;
-  roundedRectPath(ctx, x + 2, y + 3, w, h, 10);
-  ctx.fill();
+  if (badgeImg && badgeImg.width > 0 && badgeImg.height > 0) {
+    const aspect = badgeImg.width / badgeImg.height;
+    const drawH = h;
+    const drawW = Math.min(w, Math.round(drawH * aspect));
+    const dx = x + Math.round((w - drawW) / 2);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(badgeImg, dx, y, drawW, drawH);
+  } else {
+    ctx.fillStyle = ink.text;
+    roundedRectPath(ctx, x + 2, y + 3, w, h, 10);
+    ctx.fill();
 
-  ctx.fillStyle = '#2B79B9';
-  ctx.strokeStyle = ink.text;
-  ctx.lineWidth = 2.5;
-  roundedRectPath(ctx, x, y, w, h, 10);
-  ctx.fill();
-  ctx.stroke();
+    ctx.fillStyle = '#2B79B9';
+    ctx.strokeStyle = ink.text;
+    ctx.lineWidth = 2.5;
+    roundedRectPath(ctx, x, y, w, h, 10);
+    ctx.fill();
+    ctx.stroke();
 
-  ctx.fillStyle = '#FFFFFF';
-  ctx.font = canvasFont('bold', Math.round(h * 0.44), fonts.title);
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('12+', x + w / 2, y + h * 0.4);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = canvasFont('bold', Math.round(h * 0.44), fonts.title);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('12+', x + w / 2, y + h * 0.4);
 
-  ctx.fillStyle = '#FFE478';
-  ctx.font = canvasFont('bold', Math.max(12, Math.round(h * 0.22)), fonts.body);
-  ctx.fillText('CADPA适龄', x + w / 2, y + h * 0.78);
+    ctx.fillStyle = '#FFE478';
+    ctx.font = canvasFont('bold', Math.max(12, Math.round(h * 0.22)), fonts.body);
+    ctx.fillText('CADPA适龄', x + w / 2, y + h * 0.78);
+  }
   ctx.restore();
 
   hits.register({

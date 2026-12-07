@@ -302,18 +302,39 @@ export function drawGameStage(dc: StageDrawContext): void {
   }
 }
 
-function drawCardBack(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void {
+function drawCardBack(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number,
+  art?: StageDrawContext['art'],
+): void {
   ctx.save();
   ctx.fillStyle = '#EFE1BA';
   ctx.strokeStyle = ink.text;
   ctx.lineWidth = 2.5;
   roundedRectPath(ctx, x, y, w, h, r);
   ctx.fill();
-  ctx.stroke();
-
-  ctx.strokeStyle = 'rgba(48,40,38,0.16)';
-  ctx.lineWidth = 2;
-  roundedRectPath(ctx, x + 12, y + 12, w - 24, h - 24, Math.max(8, r - 6));
+  const cardBack = art?.getCardBackImage();
+  if (cardBack && cardBack.width > 0 && cardBack.height > 0) {
+    ctx.save();
+    roundedRectPath(ctx, x + 3, y + 3, w - 6, h - 6, Math.max(6, r - 3));
+    ctx.clip();
+    ctx.imageSmoothingEnabled = false;
+    ctx.globalAlpha = 0.85;
+    ctx.drawImage(cardBack, x + 3, y + 3, w - 6, h - 6);
+    ctx.restore();
+  } else {
+    ctx.strokeStyle = 'rgba(48,40,38,0.16)';
+    ctx.lineWidth = 2;
+    roundedRectPath(ctx, x + 12, y + 12, w - 24, h - 24, Math.max(8, r - 6));
+    ctx.stroke();
+  }
+  ctx.strokeStyle = ink.text;
+  ctx.lineWidth = 2.5;
+  roundedRectPath(ctx, x, y, w, h, r);
   ctx.stroke();
   ctx.restore();
 }
@@ -335,9 +356,9 @@ function drawCardDeckAndHero(
   const lift = clamp(Math.abs(cardMotion.offsetX) / Math.max(1, cardMotion.thresholdX), 0, 1);
 
   // Stack card #2 (deepest)
-  drawCardBack(ctx, baseX + 12 - lift * 4, baseY + 18 - lift * 6, cardW, cardH, radius);
+  drawCardBack(ctx, baseX + 12 - lift * 4, baseY + 18 - lift * 6, cardW, cardH, radius, art);
   // Stack card #1 (middle)
-  drawCardBack(ctx, baseX + 6 - lift * 3, baseY + 10 - lift * 5, cardW, cardH, radius);
+  drawCardBack(ctx, baseX + 6 - lift * 3, baseY + 10 - lift * 5, cardW, cardH, radius, art);
 
   // Deal-in entrance scale & slight slide
   const dealT = reducedMotion ? 1 : easeOutBack(clamp(cardMotion.dealProgress, 0, 1));
@@ -707,7 +728,13 @@ function drawInlineFeedbackRibbon(
     fontSize: 27,
     zIndex: 35,
     pressed: local.pressedId === 'ackFeedbackBtn',
-    invoke: () => controller.ackFeedback(outcome.key),
+    invoke: () => {
+      if (state.feedback?.presentation === 'inline') {
+        controller.dismissInlineFeedback(outcome.key);
+      } else {
+        controller.ackFeedback(outcome.key);
+      }
+    },
   });
 }
 
@@ -764,13 +791,23 @@ function drawTactileToyDock(
   ctx.fill();
   ctx.stroke();
 
-  // Megaphone comic graphic
-  const iconScale = Math.min((megaRect.w - 28) / 320, (megaRect.h - 68) / 188);
-  ctx.save();
-  ctx.translate(mcx - (320 * iconScale) / 2, megaRect.y + 10);
-  ctx.scale(iconScale, iconScale);
-  drawMegaphoneGraphic(ctx);
-  ctx.restore();
+  // Megaphone pixel sprite (fallback to comic vector)
+  const spriteSize = Math.min(megaRect.w - 30, megaRect.h - 62);
+  const spriteDrawn = art.drawMegaphoneSprite(
+    ctx,
+    dc.wheel.active ? 'charging' : 'idle',
+    mcx - spriteSize / 2,
+    megaRect.y + 8,
+    spriteSize,
+  );
+  if (!spriteDrawn) {
+    const iconScale = Math.min((megaRect.w - 28) / 320, (megaRect.h - 68) / 188);
+    ctx.save();
+    ctx.translate(mcx - (320 * iconScale) / 2, megaRect.y + 10);
+    ctx.scale(iconScale, iconScale);
+    drawMegaphoneGraphic(ctx);
+    ctx.restore();
+  }
 
   // Glowing battery segment LEDs
   const segCount = Math.max(1, chargeMax);

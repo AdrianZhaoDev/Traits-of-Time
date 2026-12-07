@@ -212,6 +212,7 @@ export class SwipeRenderer {
     }
 
     this.audio = new GameAudio(platform);
+    this.local.vibrationEnabled = this.audio.vibrateEnabled;
     this.effects = new PixelEffects(platform);
     this.homeBackdrop = new HomeBackdrop(platform);
     this.art = new ReignsArtRegistry(platform, () => this.markDirty());
@@ -363,11 +364,16 @@ export class SwipeRenderer {
       this.flingAnim = null;
       if (snapshot.activeCard?.card.isBoss) {
         this.local.bossBanner = { title: snapshot.activeCard.card.speakerName, elapsed: 0, duration: 1.6 };
+        this.effects.play('boss', { x: 375, y: this.logicalHeight * 0.42 });
+        this.audio.duckMusic(0.4, 700);
       }
     }
 
-    // Update music, ambience & external audio suspension (rewarded video ads)
+    // Update music, ambience, danger heartbeat & PixelFX ambient region loop
     this.audio.setExternalSuspend(snapshot.busy);
+    const inActivePlay = snapshot.screen === 'game' && !snapshot.overlay;
+    this.audio.setDangerHeartbeat(inActivePlay && snapshot.dangerStats.length > 0);
+    this.effects.setAmbient(inActivePlay && !this.isReducedMotion() ? (snapshot.run?.region ?? null) : null);
     if (snapshot.screen === 'home') {
       this.audio.playMusic('home');
       this.audio.playAmbience(null);
@@ -400,15 +406,25 @@ export class SwipeRenderer {
         const { outcome } = event;
         this.audio.playCue(outcome.kind === 'peril' ? 'death' : outcome.kind === 'highlight' ? 'gain' : 'choice');
         if (outcome.action.side === 'megaphone') {
+          this.audio.duckMusic(0.32, 850);
           this.juice.triggerMegaphoneBlast(
             this.megaphoneRect.x + this.megaphoneRect.w / 2,
             this.megaphoneRect.y + this.megaphoneRect.h / 2,
             this.effects,
             reduced,
           );
+          this.effects.play('megaphone', {
+            x: this.megaphoneRect.x + this.megaphoneRect.w / 2,
+            y: this.megaphoneRect.y + this.megaphoneRect.h / 2,
+          });
           this.vibrate('heavy');
         } else {
           this.juice.addTrauma(outcome.kind === 'peril' ? 0.55 : 0.22, reduced);
+          this.effects.play('swipePuff', {
+            x: cardCx,
+            y: cardCy,
+            flipX: outcome.action.side === 'left',
+          });
           this.juice.spawnCallout(cardCx, cardCy - 40, outcome.kind === 'peril' ? '糟了！' : '啪！', {
             fill: outcome.kind === 'peril' ? ink.accent : ink.sun,
             stroke: ink.text,
@@ -433,6 +449,12 @@ export class SwipeRenderer {
               vis.pulse = 1;
               vis.flash = d > 0 ? 'gain' : 'loss';
               vis.flashAlpha = 1;
+              const tr = this.statRects[arrivedStat];
+              this.effects.play(d > 0 ? 'statUp' : 'statDown', {
+                x: tr.x + tr.w / 2,
+                y: tr.y + tr.h / 2,
+                scale: 0.72,
+              });
             },
             reduced,
           );
@@ -450,6 +472,7 @@ export class SwipeRenderer {
           const r = this.statRects[event.action.stat];
           this.juice.triggerHitStop(55, reduced);
           this.juice.addTrauma(0.38, reduced);
+          this.effects.play('glue', { x: r.x + r.w / 2, y: r.y + r.h / 2 });
           this.juice.spawnCallout(r.x + r.w / 2, r.y + r.h / 2, '封！', {
             fill: ink.sun,
             stroke: ink.accent,
@@ -459,6 +482,7 @@ export class SwipeRenderer {
         } else {
           this.juice.triggerHitStop(60, reduced);
           this.juice.addTrauma(0.42, reduced);
+          this.effects.play('lighter', { x: cardCx, y: cardCy });
           this.juice.triggerLighterBurn(this.cardRect, reduced);
           this.juice.spawnCallout(cardCx, cardCy, '燃！', {
             fill: '#FF7A28',
@@ -470,6 +494,8 @@ export class SwipeRenderer {
         break;
       case 'combo_activated':
         this.audio.playCue('achievement');
+        this.audio.duckMusic(0.38, 900);
+        this.effects.play('combo', { x: 375, y: this.logicalHeight * 0.4 });
         this.effects.play('confetti', { x: 375, y: this.logicalHeight * 0.35 });
         this.local.comboBanner = { name: event.comboName, elapsed: 0, duration: 2.2 };
         this.juice.addTrauma(0.45, reduced);
@@ -696,9 +722,10 @@ export class SwipeRenderer {
     this.cardRect = drawCtx.cardRect;
     this.megaphoneRect = drawCtx.megaphoneRect;
 
+    this.effects.draw(ctx, 750, this.logicalHeight, now, !this.isReducedMotion(), false, 'back');
     drawActiveOverlay(drawCtx);
     this.juice.draw(ctx);
-    this.effects.draw(ctx, 750, this.logicalHeight, now, true, false);
+    this.effects.draw(ctx, 750, this.logicalHeight, now, !this.isReducedMotion(), false, 'front');
     this.drawFocusRing(ctx);
     ctx.restore();
 

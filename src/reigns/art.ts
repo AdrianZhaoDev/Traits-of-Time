@@ -1591,7 +1591,9 @@ export class ReignsArtRegistry {
 
   /**
    * Draws a pixel-art portrait sprite from art/portraits/<key>.png (if present)
-   * with crisp nearest-neighbor scaling, falling back to the high-craft vector portrait.
+   * with crisp nearest-neighbor scaling, slicing the 4-frame expression strip
+   * (neutral=0, smirk=1, sweat=2, panic=3, blank=0, shout=3), or falling back
+   * to the vector portrait.
    */
   drawPortraitToRect(
     ctx: CanvasRenderingContext2D,
@@ -1606,7 +1608,19 @@ export class ReignsArtRegistry {
     if (pixelImg && pixelImg.width > 0 && pixelImg.height > 0) {
       ctx.save();
       ctx.imageSmoothingEnabled = false;
-      ctx.drawImage(pixelImg, x, y, w, h);
+      if (pixelImg.width >= pixelImg.height * 4) {
+        const frameW = Math.floor(pixelImg.width / 4);
+        const col = expression === 'smirk'
+          ? 1
+          : expression === 'sweat'
+            ? 2
+            : expression === 'panic' || expression === 'shout'
+              ? 3
+              : 0;
+        ctx.drawImage(pixelImg, col * frameW, 0, frameW, pixelImg.height, x, y, w, h);
+      } else {
+        ctx.drawImage(pixelImg, x, y, w, h);
+      }
       ctx.restore();
       return;
     }
@@ -1637,10 +1651,62 @@ export class ReignsArtRegistry {
     this.drawRelicIcon(ctx, fallbackIconPath, x, y, size);
   }
 
-  /** Loads an optional regional Ming backdrop from art/bg/<regionId>.png. */
+  /** Loads a regional Ming pixel-painted backdrop from art/bg/<regionId>.png. */
   getRegionBackground(regionId: string): HTMLImageElement | null {
-    const slug = regionId.replace(/^R_/, '').toLowerCase();
-    return this.getItemImage(`art/bg/${slug}.png`);
+    return this.getItemImage(`art/bg/${regionId}.png`);
+  }
+
+  /** Loads optional tileable paper grain overlay from art/bg/paper_grain.png. */
+  getPaperGrain(): HTMLImageElement | null {
+    return this.getItemImage('art/bg/paper_grain.png');
+  }
+
+  /** Draws the 3-frame pixel megaphone sprite (idle=0, charging=1, blast=2). Returns true if drawn. */
+  drawMegaphoneSprite(
+    ctx: CanvasRenderingContext2D,
+    state: 'idle' | 'charging' | 'blast',
+    x: number,
+    y: number,
+    size: number,
+  ): boolean {
+    const img = this.getItemImage('art/ui/megaphone.png');
+    if (!img || img.width <= 0 || img.height <= 0) return false;
+    const frameW = img.width >= img.height * 3 ? Math.floor(img.width / 3) : img.width;
+    const col = state === 'blast' ? 2 : state === 'charging' ? 1 : 0;
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(img, col * frameW, 0, frameW, img.height, x, y, size, size);
+    ctx.restore();
+    return true;
+  }
+
+  /** Draws the 4-frame stat pixel icon (physique=0, silver=1, network=2, authority=3). */
+  drawStatIconSprite(
+    ctx: CanvasRenderingContext2D,
+    stat: 'physique' | 'silver' | 'network' | 'authority',
+    x: number,
+    y: number,
+    size: number,
+  ): boolean {
+    const img = this.getItemImage('art/ui/stats.png');
+    if (!img || img.width <= 0 || img.height <= 0) return false;
+    const frameW = img.width >= img.height * 4 ? Math.floor(img.width / 4) : img.width;
+    const col = stat === 'physique' ? 0 : stat === 'silver' ? 1 : stat === 'network' ? 2 : 3;
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(img, col * frameW, 0, frameW, img.height, x, y, size, size);
+    ctx.restore();
+    return true;
+  }
+
+  /** Loads the pixel CADPA 12+ compliance badge image. */
+  getCadpaBadge(): HTMLImageElement | null {
+    return this.getItemImage('art/ui/cadpa_12.png');
+  }
+
+  /** Loads the Ming woodblock pixel card-back image. */
+  getCardBackImage(): HTMLImageElement | null {
+    return this.getItemImage('art/ui/card_back.png');
   }
 
   /** Release cached offscreen portraits on low-memory warnings; they regenerate lazily. */

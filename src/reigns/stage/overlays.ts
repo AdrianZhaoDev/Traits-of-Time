@@ -305,15 +305,25 @@ function drawRulesOverlay(dc: StageDrawContext): void {
 
 function drawRecapOverlay(dc: StageDrawContext): void {
   const { ctx, width, height, safeTop, safeBottom, state, local, hits } = dc;
-  const last = state.run?.lastOutcome;
-  if (!last) {
+  const recent = state.recentOutcomes.length > 0
+    ? [...state.recentOutcomes].reverse()
+    : state.run?.lastOutcome
+      ? [{
+          turn: state.run.lastOutcome.turn,
+          speakerName: state.run.lastOutcome.speakerName,
+          choiceLabel: '',
+          resultText: state.run.lastOutcome.resultText,
+          delta: state.run.lastOutcome.delta,
+        }]
+      : [];
+  if (recent.length === 0) {
     local.recapOpen = false;
     return;
   }
-  const panelH = Math.min(height - safeTop - safeBottom - 60, 420);
-  const panelRect: Rect = { x: 34, y: Math.max(safeTop + 20, (height - panelH) / 2), w: width - 68, h: panelH };
-  const body = drawModalShell(ctx, hits, width, height, panelRect, `上幕回顾 · 第 ${last.turn} 幕`, {
-    subtitle: last.speakerName,
+  const panelH = Math.min(height - safeTop - safeBottom - 48, 620);
+  const panelRect: Rect = { x: 30, y: Math.max(safeTop + 18, (height - panelH) / 2), w: width - 60, h: panelH };
+  const body = drawModalShell(ctx, hits, width, height, panelRect, `近 ${recent.length} 幕回顾`, {
+    subtitle: `最新：第 ${recent[0]!.turn} 幕 · ${recent[0]!.speakerName}`,
     closeBtnId: 'closeRecap',
     onClose: () => {
       local.recapOpen = false;
@@ -325,18 +335,49 @@ function drawRecapOverlay(dc: StageDrawContext): void {
     },
   });
 
+  const scroll = getScroll(dc, 'recapScroll');
   ctx.save();
-  ctx.fillStyle = ink.text;
-  ctx.font = canvasFont('normal', 24, fonts.body);
-  let y = body.y + drawWrappedLabel(ctx, hits, last.resultText, body.x, body.y, body.w, 34) + 18;
-  const deltas = SWIPE_STATS.filter((s) => Boolean(last.delta[s]))
-    .map((s) => `${SWIPE_STAT_LABELS[s]} ${(last.delta[s]! > 0 ? '+' : '') + last.delta[s]}`)
-    .join(' · ');
-  if (deltas) {
+  ctx.beginPath();
+  ctx.rect(body.x, body.y, body.w, body.h);
+  ctx.clip();
+
+  let y = body.y - scroll.scrollTop;
+  for (const item of recent) {
+    const deltas = SWIPE_STATS.filter((s) => Boolean(item.delta[s]))
+      .map((s) => `${SWIPE_STAT_LABELS[s]}${(item.delta[s]! > 0 ? '+' : '') + item.delta[s]}`)
+      .join(' · ');
+    const cardH = deltas ? 156 : 126;
+    ctx.fillStyle = ink.surface;
+    ctx.strokeStyle = ink.text;
+    ctx.lineWidth = 2.5;
+    roundedRectPath(ctx, body.x, y, body.w, cardH, 14);
+    ctx.fill();
+    ctx.stroke();
+
     ctx.fillStyle = ink.accent;
-    ctx.font = canvasFont('bold', 22, fonts.title);
-    drawWrappedLabel(ctx, hits, deltas, body.x, y, body.w, 30);
+    ctx.font = canvasFont('bold', 21, fonts.title);
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    const title = item.choiceLabel
+      ? `第 ${item.turn} 幕 · ${item.speakerName}（${item.choiceLabel}）`
+      : `第 ${item.turn} 幕 · ${item.speakerName}`;
+    ctx.fillText(title, body.x + 14, y + 12, body.w - 28);
+    hits.addText(title);
+
+    ctx.fillStyle = ink.text;
+    ctx.font = canvasFont('normal', 21, fonts.body);
+    const used = drawWrappedLabel(ctx, hits, item.resultText, body.x + 14, y + 44, body.w - 28, 28, { maxLines: 2 });
+    if (deltas) {
+      ctx.fillStyle = ink.muted;
+      ctx.font = canvasFont('bold', 19, fonts.title);
+      ctx.fillText(deltas, body.x + 14, y + 50 + used, body.w - 28);
+      hits.addText(deltas);
+    }
+    y += cardH + 12;
   }
+
+  scroll.setMetrics(body, y - (body.y - scroll.scrollTop));
+  scroll.drawScrollbar(ctx);
   ctx.restore();
 }
 
@@ -921,17 +962,20 @@ function drawSoundOverlay(dc: StageDrawContext): void {
     y += minTap + 16;
   }
 
+  const vibOn = audio.vibrateEnabled;
+  local.vibrationEnabled = vibOn;
   drawComicButton(ctx, hits, {
     id: 'toggleVibrationBtn',
-    label: local.vibrationEnabled ? '触感震动：开启' : '触感震动：关闭',
+    label: vibOn ? '触感震动：开启' : '触感震动：关闭',
     rect: { x: body.x, y, w: body.w, h: minTap },
-    fill: local.vibrationEnabled ? ink.sunSoft : ink.surface,
+    fill: vibOn ? ink.sunSoft : ink.surface,
     zIndex: 55,
     clipRect: body,
     scrollViewId: 'soundScroll',
     contentTop: y - (body.y - scroll.scrollTop),
     invoke: () => {
-      local.vibrationEnabled = !local.vibrationEnabled;
+      audio.setVibrateEnabled(!vibOn);
+      local.vibrationEnabled = audio.vibrateEnabled;
       dc.onMutateLocal();
     },
   });

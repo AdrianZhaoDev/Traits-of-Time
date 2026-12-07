@@ -1,6 +1,7 @@
 import { GAME_NAME } from '../../brand';
 import { drawMegaphoneGraphic } from '../../home-art';
 import { fonts, ink } from '../../ui';
+import { unlockedIdentity } from '../engine';
 import {
   drawCadpaBadge,
   drawComicButton,
@@ -52,7 +53,7 @@ export function drawHomeScreen(dc: StageDrawContext): void {
   drawCadpaBadge(ctx, hits, width - padX - cadpaW, y, cadpaW, topH, () => {
     local.ageNoticeOpen = !local.ageNoticeOpen;
     dc.onMutateLocal();
-  });
+  }, art);
 
   // Reputation & progress pill on left
   ctx.save();
@@ -168,14 +169,24 @@ export function drawHomeScreen(dc: StageDrawContext): void {
   }
   ctx.restore();
 
-  // Breathing Megaphone illustration
+  // Breathing Megaphone illustration (pixel sprite preferred)
   const bob = reducedMotion ? 0 : Math.sin(now * 0.0032) * 5;
-  const megaScale = compactLandscape ? 0.62 : 0.88;
-  ctx.save();
-  ctx.translate(padX + innerW - 320 * megaScale - 8, y + (heroH - 188 * megaScale) / 2 + bob);
-  ctx.scale(megaScale, megaScale);
-  drawMegaphoneGraphic(ctx);
-  ctx.restore();
+  const heroSpriteSize = compactLandscape ? 128 : 190;
+  const drawnHeroSprite = art.drawMegaphoneSprite(
+    ctx,
+    Math.sin(now * 0.004) > 0.65 && !reducedMotion ? 'blast' : 'charging',
+    padX + innerW - heroSpriteSize - 24,
+    y + (heroH - heroSpriteSize) / 2 + bob,
+    heroSpriteSize,
+  );
+  if (!drawnHeroSprite) {
+    const megaScale = compactLandscape ? 0.62 : 0.88;
+    ctx.save();
+    ctx.translate(padX + innerW - 320 * megaScale - 8, y + (heroH - 188 * megaScale) / 2 + bob);
+    ctx.scale(megaScale, megaScale);
+    drawMegaphoneGraphic(ctx);
+    ctx.restore();
+  }
 
   // Stacked comic title on left
   ctx.fillStyle = ink.accent;
@@ -270,6 +281,34 @@ export function drawHomeScreen(dc: StageDrawContext): void {
       invoke: () => controller.startNewRun(),
     });
     y += minTap + 14;
+  }
+
+  // Unlocked Identity Preference Selector (allows choosing newly unlocked identities!)
+  const unlockedIdentities = state.content.identities.filter((id) =>
+    unlockedIdentity(id.id, state.codex.unlockedTalentIds, state.content),
+  );
+  if (unlockedIdentities.length > 1) {
+    const preferredId = state.codex.preferredIdentityId ?? null;
+    const preferred = unlockedIdentities.find((id) => id.id === preferredId) ?? null;
+    const idLabel = preferred ? `出战身份：${preferred.title}（点此切换）` : '出战身份：随机抽签（点此切换）';
+    drawComicButton(ctx, hits, {
+      id: 'homeIdentityPref',
+      label: idLabel,
+      rect: { x: padX, y, w: innerW, h: Math.max(minTap - 8, 76) },
+      fill: preferred ? ink.sunSoft : ink.surface,
+      fontSize: 22,
+      disabled: Boolean(state.readOnlyReason),
+      pressed: local.pressedId === 'homeIdentityPref',
+      clipRect: viewportRect,
+      scrollViewId: 'homeScroll',
+      contentTop: y - (viewportRect.y - scrollTop),
+      invoke: () => {
+        const idx = preferred ? unlockedIdentities.findIndex((entry) => entry.id === preferred.id) : -1;
+        const nextId = idx + 1 < unlockedIdentities.length ? unlockedIdentities[idx + 1]!.id : null;
+        controller.setPreferredIdentityId(nextId);
+      },
+    });
+    y += Math.max(minTap - 8, 76) + 14;
   }
 
   // Compact secondary dock: 图鉴工坊 / 声音 / 规则

@@ -68,6 +68,11 @@ function truncateWrapped(ctx: CanvasRenderingContext2D, text: string, width: num
   return lines;
 }
 
+function safeWeight(weight: number | 'normal' | 'bold'): 'normal' | 'bold' {
+  if (weight === 'normal' || weight === 'bold') return weight;
+  return weight >= 700 ? 'bold' : 'normal';
+}
+
 function fitWrapped(
   ctx: CanvasRenderingContext2D,
   text: string,
@@ -76,22 +81,23 @@ function fitWrapped(
   maxLines: number,
   maxSize: number,
   minSize: number,
-  weight = 600,
+  weight: number | 'normal' | 'bold' = 'normal',
 ): { lines: string[]; size: number; step: number } {
   const normalized = text.trim().replace(/\r\n?/g, '\n');
-  const family = weight >= 800 ? fonts.title : fonts.body;
+  const fontWeight = safeWeight(weight);
+  const family = fontWeight === 'bold' ? fonts.title : fonts.body;
   for (let size = maxSize; size >= minSize; size -= 2) {
     const step = Math.ceil(size * 1.24);
     const allowedLines = Math.min(maxLines, Math.floor(height / step));
     if (allowedLines < 1) continue;
-    ctx.font = `${weight} ${size}px ${family}`;
+    ctx.font = `${fontWeight} ${size}px ${family}`;
     const lines = wrapText(ctx, normalized, width, allowedLines);
     if (lines) return { lines, size, step };
   }
   // Safe fallback for unexpectedly wide device system fonts so sharing never crashes on mobile.
   const step = Math.ceil(minSize * 1.24);
   const allowedLines = Math.max(1, Math.min(maxLines, Math.floor(height / step)));
-  ctx.font = `${weight} ${minSize}px ${family}`;
+  ctx.font = `${fontWeight} ${minSize}px ${family}`;
   return { lines: truncateWrapped(ctx, normalized, width, allowedLines), size: minSize, step };
 }
 
@@ -105,13 +111,14 @@ function drawFittedText(
   maxLines: number,
   maxSize: number,
   minSize: number,
-  weight = 600,
+  weight: number | 'normal' | 'bold' = 'normal',
   align: CanvasTextAlign = 'left',
   centerVertical = false,
 ): number {
   const fitted = fitWrapped(ctx, text, width, height, maxLines, maxSize, minSize, weight);
-  const family = weight >= 800 ? fonts.title : fonts.body;
-  ctx.font = `${weight} ${fitted.size}px ${family}`;
+  const fontWeight = safeWeight(weight);
+  const family = fontWeight === 'bold' ? fonts.title : fonts.body;
+  ctx.font = `${fontWeight} ${fitted.size}px ${family}`;
   ctx.textAlign = align;
   ctx.textBaseline = 'top';
   const totalHeight = fitted.lines.length * fitted.step;
@@ -156,12 +163,12 @@ export function drawReignsReportCard(platform: GamePlatform, board: ReignsBullet
   ctx.fillStyle = ink.text;
   ctx.textBaseline = 'middle';
   ctx.textAlign = 'left';
-  ctx.font = `900 36px ${fonts.title}`;
+  ctx.font = `bold 36px ${fonts.title}`;
   ctx.fillText(board.masthead, INSET + 14, INSET + 28);
 
   // Issue edition badge (distinguishes victory vs exit in both wording and framing)
   const editionText = `${board.finalYear}年 · ${isVictory ? '通关特刊' : '退场号外'}`;
-  ctx.font = `800 21px ${fonts.title}`;
+  ctx.font = `bold 21px ${fonts.title}`;
   const editionW = Math.ceil(ctx.measureText(editionText).width) + 22;
   const editionX = WIDTH - INSET - 12 - editionW;
   ctx.fillStyle = isVictory ? ink.text : ink.accent;
@@ -227,7 +234,7 @@ export function drawReignsReportCard(platform: GamePlatform, board: ReignsBullet
 
   // Stamp kind eyebrow label
   ctx.fillStyle = isVictory ? ink.accent : ink.sun;
-  ctx.font = `800 16px ${fonts.title}`;
+  ctx.font = `bold 16px ${fonts.title}`;
   ctx.textAlign = 'left';
   ctx.textBaseline = 'top';
   ctx.fillText(isVictory ? '★ 逆袭通关印' : '✕ 当场退场印', rightX + 14, stampY + 10);
@@ -283,7 +290,7 @@ export function drawReignsReportCard(platform: GamePlatform, board: ReignsBullet
   ctx.stroke();
 
   const turnsText = `撑到第 ${board.turnsSurvived} 幕`;
-  ctx.font = `800 22px ${fonts.title}`;
+  ctx.font = `bold 22px ${fonts.title}`;
   const turnsW = Math.ceil(ctx.measureText(turnsText).width) + 20;
   ctx.fillStyle = isVictory ? ink.text : ink.accent;
   ctx.textAlign = 'right';
@@ -317,18 +324,18 @@ export function drawReignsReportCard(platform: GamePlatform, board: ReignsBullet
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
     ctx.fillStyle = atEdge ? ink.accent : ink.muted;
-    ctx.font = `700 18px ${fonts.body}`;
+    ctx.font = `bold 18px ${fonts.body}`;
     ctx.fillText(SWIPE_STAT_LABELS[stat], x + 12, statsY + 8);
 
     if (atEdge) {
       ctx.textAlign = 'right';
-      ctx.font = `800 15px ${fonts.title}`;
+      ctx.font = `bold 15px ${fonts.title}`;
       ctx.fillText(value <= 0 ? '归零' : '爆满', x + w - 10, statsY + 10);
     }
 
     ctx.textAlign = 'left';
     ctx.fillStyle = atEdge ? ink.accent : ink.text;
-    ctx.font = `900 30px ${fonts.title}`;
+    ctx.font = `bold 30px ${fonts.title}`;
     ctx.fillText(String(value), x + 12, statsY + 30);
   });
 

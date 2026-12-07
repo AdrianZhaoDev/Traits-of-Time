@@ -1,12 +1,11 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { createRequire, registerHooks } from 'node:module';
 import test from 'node:test';
-import { pathToFileURL } from 'node:url';
 import { createContext, runInContext } from 'node:vm';
 import { createPlatform } from '../src/platform.ts';
 import { ReignsArtRegistry } from '../src/reigns/art.ts';
 import { SwipeEngine } from '../src/reigns/engine.ts';
+import { SwipeRenderer } from '../src/reigns/renderer.ts';
 import { drawReignsReportCard } from '../src/reigns/share.ts';
 import { createReignsSocialPlatform, encodeReignsChallengeQuery, parseReignsChallengeQuery } from '../src/reigns/social.ts';
 import { SwipeStore } from '../src/reigns/store.ts';
@@ -15,34 +14,6 @@ import {
   AD_UNIT_ID, bundle, canvasHost, CAP, commit, DEFAULT_POOL, EXIT_INPUTS, EXIT_SEED, FULL_POOL, GLUE, HEADSTART,
   installGlobals, inviteFor, LIGHTER, memoryStorage, newGame, REFRESH, seedCodex, wechatHost, WIN_INPUTS, WIN_SEED,
 } from './fixtures/reigns-route-a.mjs';
-
-// 与 advance-safety 一样用 ESM facade 接入真实 Layout，只替换宿主绘制和输入。
-const require = createRequire(import.meta.url);
-const restoreWindow = installGlobals(null, { window: { devicePixelRatio: 1 } });
-let ScrollView;
-try {
-  ({ ScrollView } = require('minigame-canvas-engine'));
-} finally {
-  restoreWindow();
-}
-const canvasModuleUrl = pathToFileURL(require.resolve('minigame-canvas-engine')).href;
-const canvasFacade = 'data:text/javascript,' + encodeURIComponent(
-  `import library from ${JSON.stringify(canvasModuleUrl)}; export const { Layout, ScrollView, env } = library;`,
-);
-const hook = registerHooks({
-  resolve(specifier, context, nextResolve) {
-    if (specifier === 'minigame-canvas-engine' && context.parentURL?.endsWith('/src/reigns/renderer.ts')) {
-      return { url: canvasFacade, shortCircuit: true };
-    }
-    return nextResolve(specifier, context);
-  },
-});
-let SwipeRenderer;
-try {
-  ({ SwipeRenderer } = await import('../src/reigns/renderer.ts'));
-} finally {
-  hook.deregister();
-}
 
 const noop = () => {};
 const OPEN = 'N_A_LOUDSPEAKER_OPEN';
@@ -138,7 +109,7 @@ function mount(t, { width = 390, height = 844, kind = 'wechat', stock = false, s
       frames.delete(id);
       callback?.(now);
     }
-    return translations[0]?.[0];
+    return renderer.getCardOffsetX();
   }
   function touch(name, x, y) {
     const point = { identifier: 1, clientX: x, clientY: y, pageX: x, pageY: y, timeStamp: now };
@@ -148,36 +119,28 @@ function mount(t, { width = 390, height = 844, kind = 'wechat', stock = false, s
     touches.get(name)({ type: name, timeStamp: now, touches: inProgress ? changedTouches : [], changedTouches });
   }
   function layout() {
-    return controller.snapshot.overlay || controller.snapshot.feedback ? renderer.overlayLayout : renderer.baseLayout;
+    return {
+      getElementById: (id) => renderer.getHitBox(id),
+      getVisibleText: () => renderer.getVisibleText(),
+    };
   }
   function pressable(id) {
-    const surface = layout();
-    const button = surface.getElementById(id);
-    assert.ok(button, `缺少 ${id}`);
-    let clipTop = 0, clipBottom = height;
-    for (let parent = button.parent; parent; parent = parent.parent) {
-      if (!(parent instanceof ScrollView)) continue;
-      const clip = surface.getElementViewportRect(parent);
-      const rect = surface.getElementViewportRect(button);
-      if (rect.top < clip.top || rect.bottom > clip.bottom) {
-        parent.scrollTo(0, Math.max(0, parent.scrollTop + (rect.top - clip.top - (clip.bottom - clip.top - rect.bottom + rect.top) / 2) * 750 / width), false);
-      }
-      clipTop = Math.max(clipTop, clip.top);
-      clipBottom = Math.min(clipBottom, clip.bottom);
-    }
-    const { left, right, top, bottom } = surface.getElementViewportRect(button);
-    const visibleTop = Math.max(top, clipTop), visibleBottom = Math.min(bottom, clipBottom);
+    renderer.scrollIntoView(id);
+    const box = renderer.getViewportRect(id);
+    assert.ok(box, `缺少 ${id}`);
+    const { left, right, top, bottom } = box;
     assert.ok(left >= 0 && right <= width && right > left, `${id} 超出横向视口：${left}–${right}`);
-    assert.ok(visibleBottom - visibleTop >= 44, `${id} 可触及高度 ${visibleBottom - visibleTop} CSS px < 44`);
-    return [(left + right) / 2, (visibleTop + visibleBottom) / 2];
+    assert.ok(bottom - top >= 44, `${id} 可触及高度 ${bottom - top} CSS px < 44`);
+    return [(left + right) / 2, (top + bottom) / 2];
   }
   return {
     controller, store, storage, social, wx, root, renderer, exported, frame, touch, layout, pressable,
     show(value) { visibility(value); },
     center(id) {
-      const target = layout().getElementById(id);
-      assert.ok(target, `缺少 ${id}`);
-      const { left, right, top, bottom } = layout().getElementViewportRect(target);
+      renderer.scrollIntoView(id);
+      const box = renderer.getViewportRect(id);
+      assert.ok(box, `缺少 ${id}`);
+      const { left, right, top, bottom } = box;
       return [(left + right) / 2, (top + bottom) / 2];
     },
     tap(id) {
@@ -213,8 +176,8 @@ function mount(t, { width = 390, height = 844, kind = 'wechat', stock = false, s
   };
 }
 
-function layoutText(node) {
-  return typeof node.value === 'string' ? [node.value] : node.children.flatMap(layoutText);
+function layoutText(surface) {
+  return [surface.getVisibleText()];
 }
 
 function buyFromWorkshop(ui, entry, talent, keepOpen = false) {
@@ -415,10 +378,12 @@ for (const [seed, relic, skill] of [[8, GLUE, 'useRelic_lock_physique'], [4, LIG
       controller.swipeCard(firstKey, 'right');
       assert.equal(controller.snapshot.run, after);
     }
+    ui.tap('gameMenuBtn');
     buyFromWorkshop(ui, 'gameCodex', CAP);
     assert.equal(controller.snapshot.codex.reputation, 200);
     assert.deepEqual(controller.snapshot.run.rules.talentIds, []);
     assert.deepEqual(new SwipeStore(storage, bundle).readCodex().codex.unlockedTalentIds, [CAP]);
+    ui.tap('gameMenuBtn');
     ui.tap('gameRestart');
     ui.tap('confirmRestart');
     assert.deepEqual(controller.snapshot.run.rules.talentIds, [CAP]);
@@ -745,8 +710,8 @@ test('微信原生触摸标准化：仅有 clientX/clientY（缺 pageX/pageY）�
   const renderer = new SwipeRenderer(platform, controller);
   try {
     ui.frame();
-    const btn = renderer.baseLayout.getElementById('homePrimary');
-    const box = renderer.baseLayout.getElementViewportRect(btn);
+    const box = renderer.getViewportRect('homePrimary');
+    assert.ok(box, '首页主按钮应存在');
     const bx = (box.left + box.right) / 2;
     const by = (box.top + box.bottom) / 2;
     captured.get('Start')({ changedTouches: [{ identifier: 7, clientX: bx, clientY: by }], touches: [{ identifier: 7, clientX: bx, clientY: by }] });
@@ -762,9 +727,7 @@ test('微信原生触摸标准化：仅有 clientX/clientY（缺 pageX/pageY）�
 test('结果弹层不强制 850ms 自动关闭，且首页展示健康游戏忠告与适龄提示；未配广告不显示暂无视频文案', (t) => {
   const ui = mount(t, { kind: 'wechat', stock: false });
   ui.frame();
-  const homeText = ui.renderer.baseLayout.getElementById('root');
-  assert.ok(homeText);
-  assert.ok(ui.renderer.baseLayout.getElementById('homeAgeNoticeBtn'), '首页应展示 CADPA 适龄提示入口');
+  assert.ok(ui.renderer.getHitBox('homeAgeNoticeBtn'), '首页应展示 CADPA 适龄提示入口');
   // 展开适龄说明
   ui.tap('homeAgeNoticeBtn');
   ui.frame();
@@ -784,9 +747,7 @@ test('结果弹层不强制 850ms 自动关闭，且首页展示健康游戏忠�
 
   // 处于奇物补给弹窗且未配置广告位，UI 不得包含"暂时没有可看的视频"
   assert.equal(ui.controller.snapshot.overlay, 'relicDraft');
-  const draftScene = ui.renderer.overlayLayout;
-  assert.ok(draftScene);
-  const viewText = ui.renderer['overlayScene']?.text?.join('\n') ?? '';
+  const viewText = ui.renderer.getVisibleText();
   assert.equal(viewText.includes('暂时没有可看的视频'), false, '未配置广告位时不得暴露暂无视频占位文案');
 });
 
@@ -818,4 +779,56 @@ test('号外分享图：极端宽字体下优雅省略号截断，不抛异常�
   const canvas = drawReignsReportCard(platform, board);
   assert.equal(canvas.width, 750);
   assert.equal(canvas.height, 600);
+});
+
+test('3区触控交互：按住大喇叭上划扇形轮盘直出招，拖放502胶水/打火机直接发动', async (t) => {
+  await t.test('按住大喇叭上划扇形轮盘直接提交领拍', (st) => {
+    const ui = mount(st, { seed: 4 });
+    ui.frame();
+    ui.tap('homePrimary');
+    const [mx, my] = ui.center('megaphoneBtn');
+    const cardKey = ui.controller.snapshot.activeCard.key;
+    ui.touch('touchstart', mx, my);
+    ui.touch('touchmove', mx, my - 90);
+    ui.frame();
+    ui.touch('touchend', mx, my - 90);
+    ui.frame();
+    assert.equal(ui.controller.snapshot.feedback?.outcome.key, cardKey);
+    assert.equal(ui.controller.snapshot.feedback?.outcome.action.side, 'megaphone');
+    assert.equal(ui.controller.snapshot.feedback?.outcome.action.mode, 'dance');
+  });
+
+  await t.test('拖放打火机到牌面直接重抽新牌', (st) => {
+    const ui = mount(st, { seed: 4 });
+    ui.frame();
+    ui.tap('homePrimary');
+    commit(ui.controller, 'left');
+    ui.frame();
+    ui.tap(`draft_${LIGHTER}`);
+    const beforeKey = ui.controller.snapshot.activeCard.key;
+    const [rx, ry] = ui.center('relicSlot_0');
+    const [cx, cy] = ui.center('cardStage');
+    ui.touch('touchstart', rx, ry);
+    ui.touch('touchmove', cx, cy);
+    ui.frame();
+    ui.touch('touchend', cx, cy);
+    ui.frame();
+    assert.notEqual(ui.controller.snapshot.activeCard.key, beforeKey, '拖放打火机到牌面应直接重抽新牌');
+  });
+
+  await t.test('拖放502胶水到体魄槽直接封锁数值', (st) => {
+    const ui = mount(st, { seed: 8 });
+    ui.frame();
+    ui.tap('homePrimary');
+    commit(ui.controller, 'left');
+    ui.frame();
+    ui.tap(`draft_${GLUE}`);
+    const [rx, ry] = ui.center('relicSlot_0');
+    ui.touch('touchstart', rx, ry);
+    ui.touch('touchmove', 54, 100);
+    ui.frame();
+    ui.touch('touchend', 54, 100);
+    ui.frame();
+    assert.equal(ui.controller.snapshot.run.statLock?.stat, 'physique', '拖放502胶水到体魄槽应直接封锁数值');
+  });
 });

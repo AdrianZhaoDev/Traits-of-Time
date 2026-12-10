@@ -68,9 +68,9 @@ export function inviteFor(seed = 4, identityId = 'ID_CAPITAL_SOLDIER') {
 
 // 生产牌库的合法序列；每个 CARD_ 为当前报价上的一次领取。
 export const WIN_SEED = 4;
-export const WIN_INPUTS = `right CARD_MODERN_RADIO clearance left left right CARD_MODERN_FLASHLIGHT right left dance right right left dance right CARD_MODERN_GLUE left right left left right clearance right right right dance right right left right right right pitch`.split(' ');
+export const WIN_INPUTS = `right CARD_MODERN_RADIO clearance right left right CARD_MODERN_FLASHLIGHT left left clearance right left left left right CARD_MODERN_GLUE pitch dance right right right right pitch left right right right right left dance right right left`.split(' ');
 export const EXIT_SEED = 1;
-export const EXIT_INPUTS = `left CARD_MODERN_CALCULATOR left right right pitch CARD_MODERN_FLASHLIGHT left`.split(' ');
+export const EXIT_INPUTS = `left CARD_MODERN_CALCULATOR left left clearance pitch CARD_MODERN_FLASHLIGHT left`.split(' ');
 
 export function replayEngine(run, inputs, content = bundle, allowRevive = false) {
   for (const input of inputs) {

@@ -2,7 +2,7 @@
   {
     "id": "COMBO_IRON_ABACUS",
     "name": "两本账一张嘴",
-    "summary": "查账牌的正向银粮×1.20。算重复的好算，退重复的可不归算盘管。",
+    "summary": "激活即回1格喇叭电，查账牌的正向银粮×1.35。算重复的好算，退重复的可不归算盘管。",
     "requireRelics": [
       "CARD_MODERN_CALCULATOR",
       "CARD_NATIVE_BOOK"
@@ -17,7 +17,14 @@
         {
           "tag": "accounting",
           "stat": "silver",
-          "scalePositiveDelta": 1.2
+          "scalePositiveDelta": 1.35
+        }
+      ],
+      "guardTags": [
+        {
+          "tag": "accounting",
+          "stat": "silver",
+          "scaleNegativeDelta": 0.65
         }
       ]
     }
@@ -25,7 +32,7 @@
   {
     "id": "COMBO_FIELD_DOCTOR",
     "name": "热饭跑腿队",
-    "summary": "打火机补一格燃料，疫病牌体魄扣点×0.80。候诊归郎中，叫饭归你。",
+    "summary": "激活即回1格喇叭电，打火机补一格燃料，疫病牌体魄扣点×0.65。候诊归郎中，叫饭归你。",
     "requireRelics": [
       "CARD_MODERN_ANTIBIOTIC",
       "CARD_MODERN_LIGHTER"
@@ -43,7 +50,7 @@
         {
           "tag": "epidemic",
           "stat": "physique",
-          "scaleNegativeDelta": 0.8
+          "scaleNegativeDelta": 0.65
         }
       ]
     }
@@ -51,7 +58,7 @@
   {
     "id": "COMBO_MASTER_CRAFTER",
     "name": "胶缝验收组",
-    "summary": "工艺牌体魄扣点×0.80。看得清胶缝，验收员就什么都敢往验收单上加。",
+    "summary": "激活即回1格喇叭电，工艺牌体魄扣点×0.65。看得清胶缝，验收员就什么都敢往验收单上加。",
     "requireRelics": [
       "CARD_MODERN_GLUE",
       "CARD_MODERN_FLASHLIGHT"
@@ -66,7 +73,7 @@
         {
           "tag": "craft",
           "stat": "physique",
-          "scaleNegativeDelta": 0.8
+          "scaleNegativeDelta": 0.65
         }
       ]
     }
@@ -74,7 +81,7 @@
   {
     "id": "COMBO_FAMINE_SAINT",
     "name": "破碗爆米花",
-    "summary": "饥荒牌银粮扣点×0.80。玉米能分锅，缺角碗只此一只。",
+    "summary": "激活即回1格喇叭电，饥荒牌银粮扣点×0.65。玉米能分锅，缺角碗只此一只。",
     "requireRelics": [
       "CARD_MODERN_CORN",
       "CARD_NATIVE_BOWL"
@@ -89,7 +96,7 @@
         {
           "tag": "famine",
           "stat": "silver",
-          "scaleNegativeDelta": 0.8
+          "scaleNegativeDelta": 0.65
         }
       ]
     }
@@ -97,7 +104,7 @@
   {
     "id": "COMBO_STREET_STAR",
     "name": "全街听你说",
-    "summary": "攒满5格进度就回1格电。米铺没关，掌柜请你顺便答疑。",
+    "summary": "激活即回1格喇叭电，此后攒满5格进度就回1格电。米铺没关，掌柜请你顺便答疑。",
     "requireRelics": [],
     "injectCardIds": [
       "G_STREET_STAR_PROOF",
@@ -118,7 +125,7 @@
   {
     "id": "COMBO_BROADCAST_TEAM",
     "name": "精准到一寸",
-    "summary": "官府牌的正向官威×1.12。告示上连字距都有批文。",
+    "summary": "激活即回1格喇叭电，官府牌正向官威×1.30且扣点×0.70。告示上连字距都有批文。",
     "requireRelics": [
       "CARD_MODERN_RADIO",
       "CARD_MODERN_TAPE_MEASURE"
@@ -132,7 +139,14 @@
         {
           "tag": "official",
           "stat": "authority",
-          "scalePositiveDelta": 1.12
+          "scalePositiveDelta": 1.3
+        }
+      ],
+      "guardTags": [
+        {
+          "tag": "official",
+          "stat": "authority",
+          "scaleNegativeDelta": 0.7
         }
       ]
     }
@@ -140,7 +154,7 @@
   {
     "id": "COMBO_DRIFT_KITCHEN",
     "name": "暖壶不送冷饭",
-    "summary": "风雨牌体魄扣点×0.65，饥荒牌银粮扣点×0.75。冷菜和热汤都到齐了，厨子等你验收。",
+    "summary": "激活即回1格喇叭电，风雨牌体魄扣点×0.55，饥荒牌银粮扣点×0.65。冷菜和热汤都到齐了，厨子等你验收。",
     "requireRelics": [
       "CARD_MODERN_THERMOS",
       "CARD_MODERN_INSULATED_BAG"
@@ -154,12 +168,12 @@
         {
           "tag": "weather",
           "stat": "physique",
-          "scaleNegativeDelta": 0.65
+          "scaleNegativeDelta": 0.55
         },
         {
           "tag": "famine",
           "stat": "silver",
-          "scaleNegativeDelta": 0.75
+          "scaleNegativeDelta": 0.65
         }
       ]
     }
@@ -167,7 +181,7 @@
   {
     "id": "COMBO_PAPER_TRAIL",
     "name": "人情留副本",
-    "summary": "查账牌人脉扣点×0.65，官府牌银粮扣点×0.75。一张回执，现在三家都有正本。",
+    "summary": "激活即回1格喇叭电，查账牌人脉扣点×0.55，官府牌银粮扣点×0.65。一张回执，现在三家都有正本。",
     "requireRelics": [
       "CARD_MODERN_RUBBER_STAMP",
       "CARD_MODERN_CARBON_PAPER"
@@ -181,12 +195,12 @@
         {
           "tag": "accounting",
           "stat": "network",
-          "scaleNegativeDelta": 0.65
+          "scaleNegativeDelta": 0.55
         },
         {
           "tag": "official",
           "stat": "silver",
-          "scaleNegativeDelta": 0.75
+          "scaleNegativeDelta": 0.65
         }
       ]
     }
@@ -194,7 +208,7 @@
   {
     "id": "COMBO_BATTERY_DANCE",
     "name": "领拍不入群",
-    "summary": "攒满5格进度就回1格电，与其他羁绊不叠减。你已经带完两段，后排还在等开场。",
+    "summary": "激活即回1格喇叭电，此后攒满5格进度就回1格电（与其他羁绊不叠减）。你已经带完两段，后排还在等开场。",
     "requireRelics": [
       "CARD_MODERN_SPARE_CELL",
       "CARD_MODERN_EARPLUGS"

@@ -18,7 +18,7 @@ function assertIssues(content, expected) {
 test('生产 schema v2 的牌、档期、短剧、结局和构筑目录全部通过校验', () => {
   assert.deepEqual(validateReignsContent(bundle), { ok: true, issues: [] });
   assert.equal(bundle.manifest.schema_version, 2);
-  assert.equal(bundle.cards.length, 110);
+  assert.equal(bundle.cards.length, 112);
   assert.deepEqual(bundle.manifest.boss_schedule.map(({ turn, year }) => [turn, year]),
     [[4, 1629], [9, 1633], [13, 1636], [18, 1641], [22, 1642], [25, 1643], [28, 1644], [30, 1645]]);
   assert.equal(bundle.cards.filter(card => card.isGolden).length, 14);

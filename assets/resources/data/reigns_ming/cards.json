@@ -495,14 +495,14 @@
     "id": "B_1644_CAPITAL_TRANSITION",
     "act": 3,
     "isBoss": true,
-    "yearLabel": "1644 · 甲申易手",
+    "yearLabel": "1644 · 京门换防",
     "tags": [
       "official",
       "rumour"
     ],
     "speakerName": "抄招帖的掌柜",
     "portraitKey": "clerk",
-    "prompt": "甲申京师易手。邻摊来问新版开市告示，纸上只剩一个辨不清的时辰。",
+    "prompt": "京师骤然换防。邻摊来问新版开市告示，纸上只剩一个辨不清的时辰。",
     "weight": 1,
     "left": {
       "label": "暂挂歇业牌",
@@ -571,13 +571,13 @@
     "id": "B_1645_YANGZHOU_DISPATCH",
     "act": 3,
     "isBoss": true,
-    "yearLabel": "1645 · 扬州急报",
+    "yearLabel": "1645 · 江淮急报",
     "tags": [
       "official"
     ],
     "speakerName": "尾班船夫",
     "portraitKey": "patrol",
-    "prompt": "扬州传来急报。最后一班渡船还等人，码头账桌的定钱快摞到船沿。",
+    "prompt": "江淮渡口传来急报。最后一班渡船还等人，码头账桌的定钱快摞到船沿。",
     "weight": 1,
     "left": {
       "label": "接满渡口定钱",
@@ -7746,6 +7746,259 @@
         "authority": 6
       },
       "resultText": "第三遍真齐了，最响的一声是全场同时收起小凳。"
+    }
+  },
+  {
+    "id": "N_HOOK_FIRST_PRICE_TAG",
+    "act": 1,
+    "weight": 8,
+    "maxPerRun": 1,
+    "tags": [
+      "market",
+      "official"
+    ],
+    "speakerName": "提惊堂木的县丞",
+    "portraitKey": "magistrate",
+    "expression": {
+      "idle": "panic",
+      "left": "sweat",
+      "right": "smirk",
+      "megaphone": {
+        "clearance": "shout",
+        "dance": "smirk",
+        "pitch": "blank"
+      }
+    },
+    "condition": {
+      "op": "compare",
+      "field": "turn",
+      "comparator": "lte",
+      "value": 3
+    },
+    "prompt": "你误按大喇叭循环播放“全场最后三天清仓”，县丞以为你在街口拍卖衙门，提着惊堂木冲了过来。",
+    "left": {
+      "label": "说清仓的是草鞋",
+      "delta": {
+        "physique": -3,
+        "silver": 6,
+        "network": 5,
+        "authority": -4
+      },
+      "resultText": "县丞盯着你脚上的旧草鞋松了口气，围观群众却真开始排队试码。"
+    },
+    "right": {
+      "label": "递上今日特价单",
+      "delta": {
+        "physique": 2,
+        "silver": -4,
+        "network": -3,
+        "authority": 7
+      },
+      "resultText": "他把特价单当成物价公文收走了，还夸你字印得比衙门整齐。"
+    },
+    "hijacks": [
+      {
+        "relicId": "CARD_MODERN_CALCULATOR",
+        "side": "left",
+        "hintBanner": "太阳能计算器亮屏：当场按出折后零头，县丞看愣了。",
+        "overrideChoice": {
+          "label": "按响计算器报价",
+          "delta": {
+            "silver": 10,
+            "network": 6,
+            "authority": 4
+          },
+          "resultText": "计算器一声“归零”吓停了惊堂木，县丞立刻请你替粮行核价。",
+          "resultExpression": "smirk"
+        }
+      },
+      {
+        "relicId": "CARD_MODERN_FOLDING_SIGN",
+        "side": "right",
+        "hintBanner": "折叠立牌支开：一秒把闹市改成正规排队通道。",
+        "overrideChoice": {
+          "label": "支起排队立牌",
+          "delta": {
+            "physique": 4,
+            "network": 8,
+            "authority": 6
+          },
+          "resultText": "百姓见黄牌自动排成两队，县丞当场问这牌子卖不卖官府同款。",
+          "resultExpression": "smirk"
+        }
+      }
+    ],
+    "megaphoneOverrides": {
+      "clearance": {
+        "line": "衙门不卖！全场只清仓隔壁王掌柜压箱底的咸鸭蛋！",
+        "choice": {
+          "label": "顺手带货鸭蛋",
+          "delta": {
+            "silver": 11,
+            "network": 5,
+            "authority": -3
+          },
+          "resultText": "县丞顺手买了两颗尝咸淡，王掌柜塞给你一串分红铜钱。"
+        }
+      },
+      "dance": {
+        "line": "左一步让县丞！右一步看清仓！踩着惊堂木的拍子走！",
+        "choice": {
+          "label": "惊堂木领拍",
+          "delta": {
+            "physique": 6,
+            "network": 9,
+            "authority": -4
+          },
+          "resultText": "县丞一拍木头全场齐刷刷跨步，他自己倒不好意思再板着脸。"
+        }
+      },
+      "pitch": {
+        "line": "启禀老爷，这是整顿市集秩序的声控演练，请您签字验收！",
+        "choice": {
+          "label": "反向请官验收",
+          "delta": {
+            "silver": -3,
+            "network": 4,
+            "authority": 10
+          },
+          "resultText": "县丞被问得一愣，稀里糊涂签了“准予试行”，街坊全看傻了。"
+        }
+      }
+    }
+  },
+  {
+    "id": "N_HOOK_SOLAR_MIRACLE",
+    "act": 1,
+    "weight": 8,
+    "maxPerRun": 1,
+    "tags": [
+      "rumour",
+      "craft"
+    ],
+    "speakerName": "摆摊算卦的道士",
+    "portraitKey": "taoist",
+    "expression": {
+      "idle": "smirk",
+      "left": "panic",
+      "right": "sweat",
+      "megaphone": {
+        "clearance": "shout",
+        "dance": "smirk",
+        "pitch": "panic"
+      }
+    },
+    "condition": {
+      "op": "compare",
+      "field": "turn",
+      "comparator": "lte",
+      "value": 3
+    },
+    "prompt": "你刚掏出随身小物件反光看时间，街口道士“扑通”跪地高喊宝物现世，顺手把你推上高凳给全街解签。",
+    "left": {
+      "label": "顺嘴报明早天气",
+      "delta": {
+        "physique": 3,
+        "silver": 5,
+        "network": 6,
+        "authority": -5
+      },
+      "resultText": "你说半夜起风记得收衣，隔天真吹跑三家晾竿，街坊封你半仙。"
+    },
+    "right": {
+      "label": "赶紧跳凳说是铁片",
+      "delta": {
+        "physique": -3,
+        "silver": -2,
+        "network": -4,
+        "authority": 7
+      },
+      "resultText": "巡街差役赞你老实不哄人，道士却小声埋怨你砸了他的场子。"
+    },
+    "hijacks": [
+      {
+        "relicId": "CARD_MODERN_FLASHLIGHT",
+        "side": "left",
+        "hintBanner": "手摇手电爆亮：一束强光直照卦摊，道士当场改口拜师。",
+        "overrideChoice": {
+          "label": "摇亮强光灯束",
+          "delta": {
+            "physique": 4,
+            "silver": 8,
+            "network": 9
+          },
+          "resultText": "白光照亮半条街的铜板，道士主动把头排摊位让出来给你当展台。",
+          "resultExpression": "panic"
+        }
+      },
+      {
+        "relicId": "CARD_MODERN_LIGHTER",
+        "side": "left",
+        "hintBanner": "打火机咔哒出火：凭空一点蓝焰，全街鸦雀无声。",
+        "overrideChoice": {
+          "label": "咔哒点亮火苗",
+          "delta": {
+            "silver": 7,
+            "network": 8,
+            "authority": 4
+          },
+          "resultText": "道士盯着那簇蓝火连退三步，顺手把香火匣推过来请你先拿茶钱。",
+          "resultExpression": "panic"
+        }
+      },
+      {
+        "relicId": "CARD_MODERN_CORN",
+        "side": "right",
+        "hintBanner": "玉米良种亮相：掏出金黄棒子，直接把算卦摊改成农技课。",
+        "overrideChoice": {
+          "label": "举起金黄玉米棒",
+          "delta": {
+            "physique": 6,
+            "silver": 9,
+            "network": 6
+          },
+          "resultText": "乡亲围着玉米棒问亩产，道士见没人抽签，只好顺手帮你剥玉米须。",
+          "resultExpression": "smirk"
+        }
+      }
+    ],
+    "megaphoneOverrides": {
+      "clearance": {
+        "line": "不卖符也不算命！刚出厂的铁片子只供参观，扫码……咳，铜板自愿！",
+        "choice": {
+          "label": "收一波围观茶钱",
+          "delta": {
+            "silver": 10,
+            "network": 4,
+            "authority": -4
+          },
+          "resultText": "街坊图个新鲜真往碗里丢铜板，道士在旁看得眼红直搓手。"
+        }
+      },
+      "dance": {
+        "line": "别跪了！膝盖疼的起立甩手！今天只练早操不解签！",
+        "choice": {
+          "label": "带跪拜众做早操",
+          "delta": {
+            "physique": 8,
+            "network": 7,
+            "authority": -3
+          },
+          "resultText": "几十号人跟着你扭腰伸腿，连巡逻差役都在街角偷学了两节。"
+        }
+      },
+      "pitch": {
+        "line": "科学小物件不归神鬼管！谁再起哄瞎编，请去衙门补交勘误表！",
+        "choice": {
+          "label": "当场辟谣立威",
+          "delta": {
+            "physique": 2,
+            "network": -3,
+            "authority": 10
+          },
+          "resultText": "围观人群瞬间散成整齐两排，差役记下你的名字说改天请你宣讲。"
+        }
+      }
     }
   }
 ]

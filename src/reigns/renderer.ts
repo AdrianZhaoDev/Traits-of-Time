@@ -492,14 +492,32 @@ export class SwipeRenderer {
           this.vibrate('medium');
         }
         break;
+      case 'hijack_triggered':
+        this.audio.playCue('gain');
+        this.juice.triggerHitStop(50, reduced);
+        this.juice.addTrauma(0.35, reduced);
+        this.effects.play('gold', { x: cardCx, y: cardCy });
+        this.juice.spawnCallout(cardCx, cardCy - 56, '奇物破局！', {
+          fill: ink.sun,
+          stroke: ink.accent,
+          reducedMotion: reduced,
+        });
+        this.vibrate('medium');
+        break;
       case 'combo_activated':
         this.audio.playCue('achievement');
-        this.audio.duckMusic(0.38, 900);
+        this.audio.duckMusic(0.35, 950);
+        this.juice.triggerHitStop(70, reduced);
         this.effects.play('combo', { x: 375, y: this.logicalHeight * 0.4 });
         this.effects.play('confetti', { x: 375, y: this.logicalHeight * 0.35 });
-        this.local.comboBanner = { name: event.comboName, elapsed: 0, duration: 2.2 };
-        this.juice.addTrauma(0.45, reduced);
-        this.vibrate('medium');
+        this.juice.spawnCallout(cardCx, cardCy - 68, '羁绊成！', {
+          fill: ink.sun,
+          stroke: ink.accent,
+          reducedMotion: reduced,
+        });
+        this.local.comboBanner = { name: event.comboName, elapsed: 0, duration: 2.6 };
+        this.juice.addTrauma(0.52, reduced);
+        this.vibrate('heavy');
         break;
       case 'victory':
         this.audio.playCue('achievement');

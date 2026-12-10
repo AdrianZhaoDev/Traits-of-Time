@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Mulberry32, uniformInt } from '../src/game/core/engine/RandomSource.ts';
-import { cardKey, canTakeAllDraftRelics, megaphoneCap, megaphoneInterval, SwipeEngine as Engine } from '../src/reigns/engine.ts';
+import { cardKey, cardMeetsGate, canTakeAllDraftRelics, megaphoneCap, megaphoneInterval, SwipeEngine as Engine } from '../src/reigns/engine.ts';
 import { MEGAPHONE_MODES, SWIPE_STATS } from '../src/reigns/types.ts';
 import {
   bundle, CAP, DEFAULT_POOL, DOCTOR, EXTRA, FULL_POOL, GLUE, HEADSTART, initialRun, LIGHTER, RADIO, REFRESH, replayEngine, WIN_INPUTS, WIN_SEED,
@@ -205,7 +205,7 @@ test('倍率依次叠加且有上下限、条件加值读前态、半值远离 0
   const run = { ...startCard(content), stats: { ...mid, authority: 70 },
     relics: [ruler.id, 'CARD_MODERN_CALCULATOR', 'CARD_MODERN_RUBBER_STAMP'], activeCombos: [crafter.id, ledger.id] };
   const projection = Engine.projectChoice(run, left, content, true);
-  assert.deepEqual(projection.successDelta, { physique: -9, silver: 26, network: 3, authority: -6 });
+  assert.deepEqual(projection.successDelta, { physique: -8, silver: 29, network: 3, authority: -6 });
   assert.deepEqual(Engine.buildActiveCardView(run, content).left.impact, { kind: 'exact', delta: projection.successDelta });
   assert.deepEqual(settle(run, left, content).lastOutcome.delta, projection.successDelta);
   for (const stat of SWIPE_STATS) assert.ok(Math.abs(projection.trace.steps.reduce((sum, step) => sum + (step.delta[stat] ?? 0), 0) - (projection.successDelta[stat] ?? 0)) < 1e-9);
@@ -505,4 +505,24 @@ test('末幕喊话可以激活称号但不能挤掉固定牌或延长局数', ()
   assert.deepEqual(end.pendingInjectedCards, []);
   assert.ok(end.ended.earnedTitles.some(title => title.id === 'T_COMBO_STREET_STAR'));
   assert.ok(end.lastOutcome.notes.some(note => note.includes('来不及加演')));
+});
+
+test('激活羁绊即时回充1格大喇叭电，且前3幕钩子牌仅在前3幕可触发', () => {
+  const content = quietContent();
+  const base = { ...settle(initialRun(4, { pool: FULL_POOL, content }), left, content), megaphoneCharge: 0 };
+  const activated = Engine.takeAllDraftRelics({
+    ...base,
+    draft: { ...base.draft, offers: ['CARD_MODERN_CALCULATOR', 'CARD_NATIVE_BOOK', 'CARD_MODERN_GLUE'] },
+  }, content);
+  assert.ok(activated.activeCombos.includes('COMBO_IRON_ABACUS'));
+  assert.equal(activated.megaphoneCharge, 1);
+
+  const identity = content.identities.find(entry => entry.id === base.identityId);
+  for (const hookId of ['N_HOOK_FIRST_PRICE_TAG', 'N_HOOK_SOLAR_MIRACLE']) {
+    const hookCard = content.cards.find(card => card.id === hookId);
+    assert.ok(hookCard);
+    assert.equal(cardMeetsGate(hookCard, { ...base, act: 1, turn: 2 }, identity), true);
+    assert.equal(cardMeetsGate(hookCard, { ...base, act: 1, turn: 3 }, identity), true);
+    assert.equal(cardMeetsGate(hookCard, { ...base, act: 1, turn: 4 }, identity), false);
+  }
 });

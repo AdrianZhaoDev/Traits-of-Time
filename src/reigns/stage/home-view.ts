@@ -196,7 +196,7 @@ export function drawHomeScreen(dc: StageDrawContext): void {
   ctx.font = canvasFont('bold', 20, fonts.title);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('崇祯年间 · 30幕', padX + 22 + 88, y + 39);
+  ctx.fillText('大明末年 · 30幕', padX + 22 + 88, y + 39);
 
   ctx.textAlign = 'left';
   ctx.textBaseline = 'top';

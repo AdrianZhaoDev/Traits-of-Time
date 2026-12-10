@@ -296,7 +296,7 @@ export function drawGameStage(dc: StageDrawContext): void {
 
   // Celebratory Combo / Boss Entrance Banner (non-blocking transient flair)
   if (local.comboBanner) {
-    drawTransientBanner(ctx, width, stageTop + 18, `★ 羁绊激活：${local.comboBanner.name}`, ink.sun, ink.accent);
+    drawTransientBanner(ctx, width, stageTop + 18, `★ 羁绊激活：${local.comboBanner.name}（+1电·金卡入池）`, ink.sun, ink.accent);
   } else if (local.bossBanner) {
     drawTransientBanner(ctx, width, stageTop + 18, `★ 史事节点：${local.bossBanner.title}`, ink.accent, ink.sun);
   }

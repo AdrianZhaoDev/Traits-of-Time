@@ -183,7 +183,8 @@ function activateCombos(next: SwipeRunSnapshot, previous: SwipeRunSnapshot, cont
       next.relicCharges[id] = charged;
       notes?.push(`${charges.label}补回 ${charged - previous.relicCharges[id]} 格。`);
     }
-    notes?.push(`激活羁绊「${combo.name}」${canEnqueue ? '。' : '，本局来不及加演。'}`);
+    const recharged = addCharge(next, 1, content);
+    notes?.push(`激活羁绊「${combo.name}」${recharged ? '，大喇叭即时回电1格' : ''}${canEnqueue ? '。' : '，本局来不及加演。'}`);
   }
 }
 
@@ -311,7 +312,7 @@ function settle(run: SwipeRunSnapshot, card: SwipeCardDef, action: ChoiceAction,
     const factor = negative ? rule.scaleNegativeDelta : rule.scalePositiveDelta;
     const previous = scales?.[rule.stat] ?? 1;
     const next = previous * factor;
-    const applied = negative ? Math.max(0.60, next) : Math.min(1.30, next);
+    const applied = negative ? Math.max(0.50, next) : Math.min(1.45, next);
     const change = base[rule.stat]! * applied - net[rule.stat]!;
     (scales ??= {})[rule.stat] = next;
     net[rule.stat] = raw * applied;
